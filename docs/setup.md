@@ -66,3 +66,13 @@ Supabase's built-in email sends only about 2 emails an hour. With your own SMTP 
 5. **Supabase → Authentication → Emails → Templates → Magic Link**: add a line such as `<p>Or enter this code in the app: <strong>{{ .Token }}</strong></p>`. The code lets you sign in inside the installed app, where tapping an email link opens Chrome instead.
 
 The first emails may land in spam: mark one "not spam". If the SMTP key leaks, delete it in Brevo and generate a new one.
+
+## 8. Google Calendar (read-only)
+
+1. **Supabase → SQL Editor**: run [`supabase/migrations/0003_calendar.sql`](../supabase/migrations/0003_calendar.sql).
+2. **Google Calendar** on a computer → ⚙ Settings → under "Settings for my calendars" pick the calendar with your classes → **Integrate calendar** → copy **Secret address in iCal format**. It's a password for reading that calendar: paste it only into Cadence (next step), never into chat or files. If it leaks, use "Reset" there.
+3. **Cadence** (signed in) → Calendar panel → **Connect Google Calendar** → name + address → **Add calendar**. Repeat for other calendars (e.g. if classes are in a separate imported calendar).
+4. Set **travel before and after events** (default 20 min).
+5. In `seed/personal.json`, set the weekday capacity for class days back to a **free-day** value (e.g. Mon and Fri `2` → `4.5`): the calendar now takes the classes off. Keep the manual overrides you want to win.
+
+The server refreshes feeds every hour (scheduled tick) and on "Refresh now".

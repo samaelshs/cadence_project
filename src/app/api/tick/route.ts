@@ -1,7 +1,11 @@
 import { dueReminders } from "@/data/reminders";
 import type { AppState } from "@/data/state";
 import { adminClient, bearerMatches, sendToUser } from "@/server/push";
+import { refreshCalendar, usersDueForRefresh } from "@/server/calendar";
 import { signWaterToken } from "@/server/water";
+
+/** Calendar refreshes can take a few seconds per feed. */
+export const maxDuration = 60;
 
 /**
  * Called every 15 minutes by Supabase (pg_cron + pg_net, see
@@ -59,5 +63,21 @@ async function tick() {
     }
   }
 
-  return { users: docs?.length ?? 0, sent, at: instant };
+  // After the reminders, so they're never delayed by a slow calendar.
+  // Never fails the tick (e.g. before migration 0003 has been run).
+  let calendars = 0;
+  const due = await usersDueForRefresh(sb).catch((e) => {
+    console.error("calendar feeds unavailable", (e as Error).message);
+    return [] as string[];
+  });
+  for (const userId of due) {
+    try {
+      await refreshCalendar(sb, userId);
+      calendars++;
+    } catch (e) {
+      console.error("calendar refresh failed", (e as Error).message);
+    }
+  }
+
+  return { users: docs?.length ?? 0, sent, calendars, at: instant };
 }
