@@ -162,3 +162,18 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **Layering (z-index)**: a reference line drawn under bars vanishes exactly where it matters.
 6. **Alignment as meaning**: the grid's columns line up with the bars so you can read down from a bad day to the routine that was missed. Measured, not eyeballed (≤2 px).
 7. **Accessible charts**: `role="img"` with a summary, each bar a focusable button with a label, a live readout, and a table view.
+
+---
+
+## 2026-12-13 — Appointments (v0.3 starts)
+
+**Built**
+- `src/data/appointments.ts`: doctors, appointments, the slot check, Google Calendar link, reminders; 12 tests.
+- `src/components/Appointments.tsx`: the Appointments view and the Now-screen panel.
+
+**Concepts to learn**
+1. **Wall-clock time vs instants**: "17:30 in Athens" is a different UTC instant in winter and summer. `localToISO` converts by asking the time-zone database and correcting, instead of hard-coding +2.
+2. **Interval overlap**: two spans [s1, e1) and [s2, e2) overlap when `s1 < e2 && s2 < e1`. Padding by travel time is just widening the span first.
+3. **Deduplication across sources**: the same appointment can exist in Cadence and in the Google feed. Merging overlapping intervals (a union) means it's counted once without having to match the two exactly.
+4. **Deep links instead of APIs**: a documented URL that opens another app with data filled in can replace a whole OAuth integration when a human confirms anyway.
+5. **Judging the right thing**: the first version marked every slot "costly" because of a deadline the next day; the deadline is a fact about the day, not the slot. Found by trying it with realistic data, not by the tests.

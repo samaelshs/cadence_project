@@ -3,6 +3,27 @@ import { addDays, capacityOn, parseClock, toLocal } from "@/engine/time";
 import type { AppState } from "./state";
 
 /**
+ * Planned appointments made in Cadence count as busy time right away, before
+ * they reach Google Calendar. When the same appointment then arrives through
+ * the feed, the overlapping spans merge, so it isn't counted twice. Extra
+ * travel beyond the general setting widens the span.
+ */
+function appointmentBusy(state: AppState): CalendarEvent[] {
+  const general = travelMinutesOf(state);
+  return (state.appointments ?? [])
+    .filter((a) => a.status === "planned")
+    .map((a) => {
+      const extra = Math.max(0, a.travelMinutes - general) * 60_000;
+      const s = Date.parse(a.start);
+      return {
+        start: new Date(s - extra).toISOString(),
+        end: new Date(s + a.durationMinutes * 60_000 + extra).toISOString(),
+        title: "Appointment",
+      };
+    });
+}
+
+/**
  * Calendar events (from the user's Google Calendar feed, ADR 0007) and how
  * they shrink capacity. Pure: the server fetches and parses the feed; this
  * module only does arithmetic on the result.
@@ -99,7 +120,7 @@ function busyByDate(events: CalendarEvent[], timeZone: string, pad: number): Map
  * Overlapping events count once.
  */
 export function busyShare(state: AppState): Map<ISODate, { share: number; busyMinutes: number }> {
-  const events = state.calendar?.events ?? [];
+  const events = [...(state.calendar?.events ?? []), ...appointmentBusy(state)];
   const focus = windowSpans(state.settings.windows);
   const focusTotal = total(focus);
   const out = new Map<ISODate, { share: number; busyMinutes: number }>();
@@ -118,7 +139,7 @@ export function busyShare(state: AppState): Map<ISODate, { share: number; busyMi
  */
 export function effectiveCapacity(state: AppState): CapacityConfig {
   const base = state.settings.capacity;
-  if (!state.calendar?.events.length) return base;
+  if (!state.calendar?.events.length && !state.appointments?.some((a) => a.status === "planned")) return base;
   const overrides = { ...base.overrides };
   for (const [date, { share }] of busyShare(state)) {
     if (date in base.overrides) continue;
@@ -138,12 +159,26 @@ export function eventsOn(state: AppState, date: ISODate): CalendarEvent[] {
   });
 }
 
-/** The timed event happening right now, if any. */
+/** The timed event (or Cadence appointment, travel included) happening right now, if any. */
 export function busyNow(state: AppState, instant: ISODateTime): CalendarEvent | undefined {
   const t = Date.parse(instant);
-  return (state.calendar?.events ?? []).find(
+  const inFeed = (state.calendar?.events ?? []).find(
     (ev) => !ev.allDay && Date.parse(ev.start) <= t && t < Date.parse(ev.end),
   );
+  if (inFeed) return inFeed;
+  const a = (state.appointments ?? []).find((x) => {
+    if (x.status !== "planned") return false;
+    const s = Date.parse(x.start) - x.travelMinutes * 60_000;
+    const e = Date.parse(x.start) + (x.durationMinutes + x.travelMinutes) * 60_000;
+    return s <= t && t < e;
+  });
+  if (!a) return undefined;
+  const name = state.doctors?.find((d) => d.id === a.doctorId)?.name ?? "Appointment";
+  return {
+    start: a.start,
+    end: new Date(Date.parse(a.start) + (a.durationMinutes + a.travelMinutes) * 60_000).toISOString(),
+    title: name,
+  };
 }
 
 export function setTravelMinutes(state: AppState, minutes: number): AppState {

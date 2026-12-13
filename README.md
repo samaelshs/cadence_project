@@ -19,6 +19,7 @@ Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual la
 - **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
 - **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
 - **Push reminders** — every 15 minutes the server runs the same rules on the synced state: unticked medication routine, focus-window start with the first action, a block running over (hyperfocus guard), chase dates, hard deadlines. Few, specific, never during quiet hours ([ADR 0004](docs/decisions/0004-reminders.md)).
+- **Appointments** — saved doctor profiles (length, travel, standing prep); check the dates a doctor offers against your calendar, energy windows, plan capacity, nearby deadlines and timed routines, and compare several side by side; book with one tap into Google Calendar (pre-filled link, no Google login); a reminder the evening before and a "leave now" nudge timed from travel; prep checklist and notes; "how did it go?" afterwards with a shortcut to book the next one ([ADR 0009](docs/decisions/0009-appointments.md)).
 - **Reports** — routines over 14 days (daily % chart, per-routine grid, skip alerts such as "missed 3 days in a row"), progress per obligation against its pace line with semester and deadline filters, focus time per track against your usual week, water per day against the target ([ADR 0008](docs/decisions/0008-reports.md)).
 - **Calendar-aware capacity** — classes and appointments from Google Calendar (secret iCal address, read hourly) shrink each day's capacity by the busy share of its focus windows, including travel time; the whole plan, pacing and reminders adjust ([ADR 0007](docs/decisions/0007-calendar.md)).
 - **Hydration** — a nudge every N minutes while awake (silent during a focus block), answered from the notification itself: "Drank 250 ml" or "Skip", recorded without opening the app. The water day runs 02:00–02:00 ([ADR 0006](docs/decisions/0006-hydration.md)).
@@ -72,8 +73,8 @@ The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/e
 ## Roadmap
 
 - **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅, push reminders ✅, add/edit tasks in the app ✅
-- **v0.2** — hydration nudges + water log ✅, Google Calendar sync (read-only) ✅, reports ✅ reports (academic filters, routine heatmap, skip detector)
-- **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
+- **v0.2** — hydration nudges + water log ✅, Google Calendar sync (read-only) ✅, reports ✅ (academic filters, routine grid, skip alerts)
+- **v0.3** — doctor appointments ✅, Claude integration (MCP + API), then launch sequences (files, Spotify, timed blocks) and exit breadcrumbs
 - **v0.4** — Alexa announcements, Android hyperfocus guard
 
 ## Privacy

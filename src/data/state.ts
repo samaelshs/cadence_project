@@ -9,15 +9,10 @@ import type {
   Snooze,
   Step,
 } from "@/domain/types";
+import { setPrepDone, upsertAppointment, upsertDoctor, type Appointment, type Doctor } from "./appointments";
 import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
-import {
-  logWater,
-  removeWater,
-  setHydration,
-  type HydrationSettings,
-  type WaterEntry,
-} from "./hydration";
+import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 
 /**
@@ -54,6 +49,9 @@ export interface AppState extends Seed {
   calendar?: CalendarSnapshot;
   /** The user's calendar preferences (the snapshot above is server-written). */
   calendarPrefs?: { travelMinutes?: number };
+  /** Doctor profiles and appointments (ADR 0009). */
+  doctors?: Doctor[];
+  appointments?: Appointment[];
 }
 
 export interface ActiveSession {
@@ -196,17 +194,11 @@ export function toDispatchInput(
 
 // ---------------------------------------------------------------- actions
 
-export function startSession(
-  state: AppState,
-  stepId: string,
-  instant: ISODateTime,
-): AppState {
+export function startSession(state: AppState, stepId: string, instant: ISODateTime): AppState {
   return {
     ...state,
     active: { stepId, startedAt: instant },
-    steps: state.steps.map((s) =>
-      s.id === stepId && s.status === "todo" ? { ...s, status: "doing" } : s,
-    ),
+    steps: state.steps.map((s) => (s.id === stepId && s.status === "todo" ? { ...s, status: "doing" } : s)),
   };
 }
 
@@ -250,9 +242,7 @@ export function endSession(
         : s,
     ),
     obligations: state.obligations.map((o) =>
-      o.id === obligation.id
-        ? { ...o, doneHours: Math.round((o.doneHours + minutes / 60) * 100) / 100 }
-        : o,
+      o.id === obligation.id ? { ...o, doneHours: Math.round((o.doneHours + minutes / 60) * 100) / 100 } : o,
     ),
     lastTouched: { ...state.lastTouched, [obligation.trackId]: end.today },
     sessions: [
@@ -325,17 +315,11 @@ export function clearConstraints(state: AppState): AppState {
 export function setResourceAvailable(state: AppState, resourceId: string): AppState {
   return {
     ...state,
-    resources: state.resources.map((r) =>
-      r.id === resourceId ? { ...r, unavailableUntil: undefined } : r,
-    ),
+    resources: state.resources.map((r) => (r.id === resourceId ? { ...r, unavailableUntil: undefined } : r)),
   };
 }
 
-export function setFillerProgress(
-  state: AppState,
-  id: string,
-  progress: FillerTask["progress"],
-): AppState {
+export function setFillerProgress(state: AppState, id: string, progress: FillerTask["progress"]): AppState {
   return {
     ...state,
     fillers: state.fillers.map((f) => (f.id === id ? { ...f, progress } : f)),
@@ -393,7 +377,10 @@ export type Action =
   | { type: "removeWater"; id: string }
   | { type: "setHydration"; settings: HydrationSettings }
   | { type: "setCalendar"; calendar: CalendarSnapshot | null }
-  | { type: "setTravelMinutes"; minutes: number };
+  | { type: "setTravelMinutes"; minutes: number }
+  | { type: "upsertDoctor"; doctor: Doctor }
+  | { type: "upsertAppointment"; appointment: Appointment }
+  | { type: "setPrepDone"; appointmentId: string; prepId: string; done: boolean };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -435,5 +422,11 @@ export function reduce(state: AppState, a: Action): AppState {
       return setCalendar(state, a.calendar);
     case "setTravelMinutes":
       return setTravelMinutes(state, a.minutes);
+    case "upsertDoctor":
+      return upsertDoctor(state, a.doctor);
+    case "upsertAppointment":
+      return upsertAppointment(state, a.appointment);
+    case "setPrepDone":
+      return setPrepDone(state, a.appointmentId, a.prepId, a.done);
   }
 }

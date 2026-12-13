@@ -16,16 +16,20 @@ import { Drawer, NowCard } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
 import { Reports } from "./Reports";
+import { AppointmentsPanel, Appointments } from "./Appointments";
 import { TrackRail } from "./TrackRail";
 import { useClock } from "./useClock";
 
 const fmtHM = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+type View = "now" | "plan" | "appointments" | "reports";
+const VIEWS: View[] = ["now", "plan", "appointments", "reports"];
+
 export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource }) {
   const state = useCadence(seed, source);
   const clock = useClock(state?.settings.timeZone);
-  const [view, setView] = useState<"now" | "plan" | "reports">("now");
+  const [view, setView] = useState<View>("now");
   if (!state || !clock) {
     return <main className="p-6 text-zinc-500">Loading…</main>;
   }
@@ -52,7 +56,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         <h1 className="text-xl font-bold tracking-tight">Cadence</h1>
         <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
           <nav className="flex gap-1" aria-label="Views">
-            {(["now", "plan", "reports"] as const).map((v) => (
+            {VIEWS.map((v) => (
               <button
                 key={v}
                 onClick={() => setView(v)}
@@ -119,6 +123,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
 
       {view === "plan" ? (
         <Planner state={state} today={today} onClose={() => setView("now")} />
+      ) : view === "appointments" ? (
+        <Appointments state={state} today={today} instant={instant} onClose={() => setView("now")} />
       ) : view === "reports" ? (
         <Reports state={state} today={today} instant={instant} onClose={() => setView("now")} />
       ) : (
@@ -196,6 +202,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               instant={instant}
               effectiveToday={capacityOn(capacity, today)}
             />
+            <AppointmentsPanel state={state} instant={instant} onOpen={() => setView("appointments")} />
             <Routines
               routines={state.routines}
               done={state.routineLog[today] ?? []}
