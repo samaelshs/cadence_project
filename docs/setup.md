@@ -76,3 +76,18 @@ The first emails may land in spam: mark one "not spam". If the SMTP key leaks, d
 5. In `seed/personal.json`, set the weekday capacity for class days back to a **free-day** value (e.g. Mon and Fri `2` → `4.5`): the calendar now takes the classes off. Keep the manual overrides you want to win.
 
 The server refreshes feeds every hour (scheduled tick) and on "Refresh now".
+
+## 9. Quick capture (Claude Haiku)
+
+Costs real money per use (roughly €1 a month with heavy use). Two limits protect you: a spending limit at Anthropic, and a monthly cap in Cadence.
+
+1. **Supabase → SQL Editor**: run [`supabase/migrations/0004_ai_usage.sql`](../supabase/migrations/0004_ai_usage.sql).
+2. **[console.anthropic.com](https://console.anthropic.com)**: create an account (separate from your claude.ai subscription) and add a little credit (e.g. $5). Under **Settings → Limits**, set a monthly spend limit (e.g. $5).
+3. **Console → API keys → Create key**, name it `cadence`. It's shown once: paste it straight into the env files below, never into chat or the repo.
+4. **`.env.local`** (laptop) and **Vercel → Settings → Environment Variables** (then redeploy):
+   - `ANTHROPIC_API_KEY` = the key
+   - `CAPTURE_ALLOWED_EMAILS` = the email you sign in with (comma-separate several). Anyone else who signs in can't use capture, so they can't spend your credit.
+   - `CAPTURE_MONTHLY_CAP_USD` = `2` (Cadence stops capture for the month at this amount; optional, default 2)
+5. Sign in, and a **Tell Cadence…** box appears under the account bar. The small line under it shows this month's spend.
+
+If the key leaks, delete it in the Anthropic Console and create a new one.

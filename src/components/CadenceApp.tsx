@@ -17,6 +17,7 @@ import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
 import { Reports } from "./Reports";
 import { AppointmentsPanel, Appointments } from "./Appointments";
+import { CaptureBox } from "./CaptureBox";
 import { TrackRail } from "./TrackRail";
 import { useClock } from "./useClock";
 
@@ -85,6 +86,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
       </header>
 
       <AccountBar />
+      <CaptureBox state={state} instant={instant} />
 
       {state.seedSource === "example" && (
         <div className="rounded-lg bg-zinc-800 px-3 py-2 text-sm text-zinc-300">

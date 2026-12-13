@@ -177,3 +177,21 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 3. **Deduplication across sources**: the same appointment can exist in Cadence and in the Google feed. Merging overlapping intervals (a union) means it's counted once without having to match the two exactly.
 4. **Deep links instead of APIs**: a documented URL that opens another app with data filled in can replace a whole OAuth integration when a human confirms anyway.
 5. **Judging the right thing**: the first version marked every slot "costly" because of a deadline the next day; the deadline is a fact about the day, not the slot. Found by trying it with realistic data, not by the tests.
+
+---
+
+## 2026-12-13 — Quick capture with Claude Haiku
+
+**Built**
+- `src/data/capture.ts`, `capture-schema.ts`: the context Claude sees, the allowed change kinds, and turning proposals into checked actions; 6 tests.
+- `src/server/capture.ts`, `/api/capture`: the Haiku call, allow-list, monthly cap; `0004_ai_usage.sql`.
+- `src/components/CaptureBox.tsx`: the "Tell Cadence…" box with dictation and the confirm list.
+
+**Concepts to learn**
+1. **Structured outputs**: instead of parsing free text, give the model a JSON schema (written with zod) and get back data that matches it. A discriminated union (`kind`) lets one list hold different change types.
+2. **Never trust model output**: the schema guarantees shape, not truth. Ids, dates and ranges are checked again in code, by the same validators the forms use.
+3. **Human in the loop**: proposals, not actions. A wrong guess costs a tap instead of a silent change to the plan.
+4. **Prompt injection**: text from outside (calendar titles) ends up in the prompt. Mark it as data, and rely on confirmation, not on the model resisting.
+5. **Keys stay on the server**: the browser sends its Supabase token; the server checks it, then calls Anthropic with its own key.
+6. **Cost control in layers**: allow-list (who), app cap (how much per month), provider limit (backstop), and a visible meter.
+7. **Tokens and pricing**: cost = input tokens × input price + output tokens × output price; reasoning counts as output. Small context = small bill.
