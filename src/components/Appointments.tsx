@@ -401,16 +401,24 @@ function SlotResult({ check, tz }: { check: SlotCheck; tz: string }) {
 // ================================================================ upcoming
 
 function GoogleButton({ a, state }: { a: Appointment; state: AppState }) {
+  const mark = () => dispatch({ type: "upsertAppointment", appointment: { ...a, inGoogleCalendar: true } });
   return (
-    <a
-      href={googleCalendarLink(a, doctorOf(state, a.doctorId))}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={() => dispatch({ type: "upsertAppointment", appointment: { ...a, inGoogleCalendar: true } })}
-      className={a.inGoogleCalendar ? "text-xs text-zinc-500 underline hover:text-zinc-300" : primary}
-    >
-      {a.inGoogleCalendar ? "In Google Calendar ✓ (open again)" : "Add to Google Calendar"}
-    </a>
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <a
+        href={googleCalendarLink(a, doctorOf(state, a.doctorId))}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={mark}
+        className={a.inGoogleCalendar ? "text-xs text-zinc-500 underline hover:text-zinc-300" : primary}
+      >
+        {a.inGoogleCalendar ? "In Google Calendar ✓ (open again)" : "Add to Google Calendar"}
+      </a>
+      {!a.inGoogleCalendar && (
+        <button onClick={mark} className="text-xs text-zinc-400 underline hover:text-zinc-200">
+          already there
+        </button>
+      )}
+    </span>
   );
 }
 

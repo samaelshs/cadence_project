@@ -90,14 +90,12 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   };
 
   const applyPicked = () => {
-    // Re-check against the current state: something may have synced since.
-    const fresh = toProposals(
-      state,
-      proposals.map((p) => p.change),
-      new Date().toISOString(),
-      rid,
+    // Re-check only what's ticked, against the current state: an unticked
+    // proposal (e.g. the new doctor) then shows up as a missing dependency.
+    const chosen = proposals.filter((_, i) => picked.has(i)).map((p) => p.change);
+    toProposals(state, chosen, new Date().toISOString(), rid).forEach(
+      (p) => !p.error && p.actions.forEach(dispatch),
     );
-    fresh.forEach((p, i) => picked.has(i) && !p.error && p.actions.forEach(dispatch));
     setText("");
     clear();
   };

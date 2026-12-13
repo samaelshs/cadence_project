@@ -5,6 +5,7 @@ import { addDays, toLocal } from "@/engine/time";
 import { localToISO, upcomingAppointments, type Appointment, type Doctor } from "./appointments";
 import { effectiveCapacity } from "./calendar";
 import type { Change } from "./capture-schema";
+import { todoBuckets } from "./todos";
 import { reduce, toDispatchInput, type Action, type AppState } from "./state";
 
 /**
@@ -75,6 +76,12 @@ export function captureContext(state: AppState, instant: ISODateTime): string {
       `- ${a.id} | ${doctors.find((d) => d.id === a.doctorId)?.name ?? a.doctorId} | ${local(a.start)} | ${a.prep.map((p) => p.text).join("; ")} | ${a.notes ?? ""}`,
     );
   if (!appts.length) L.push("(none)");
+
+  const tb = todoBuckets(state, today, addDays(today, 30));
+  const todos = [...tb.overdue, ...tb.today, ...tb.upcoming];
+  L.push("", "Open to-dos (id | date | time | title):");
+  for (const t of todos.slice(0, 40)) L.push(`- ${t.id} | ${t.date} | ${t.time ?? ""} | ${t.title}`);
+  if (!todos.length) L.push("(none)");
 
   const until = addDays(today, 7);
   const events = (state.calendar?.events ?? []).filter(
@@ -228,7 +235,11 @@ export function toProposals(
           break;
         }
         case "book_appointment": {
-          const d = s.doctors?.find((x) => x.id === c.doctorId && !x.archived);
+          // An id, or the name of a doctor proposed earlier in the same answer.
+          const name = c.doctorId.trim().toLowerCase();
+          const d =
+            s.doctors?.find((x) => x.id === c.doctorId && !x.archived) ??
+            s.doctors?.find((x) => !x.archived && x.name.trim().toLowerCase() === name);
           if (!isDate(c.date) || !isTime(c.time)) throw new Error("date or time is unclear");
           const start = localToISO(c.date, c.time, tz);
           label = `Book ${d?.name ?? "?"}, ${when(start)}`;
@@ -279,6 +290,27 @@ export function toProposals(
               appointment: {
                 ...a,
                 prep: [...a.prep, ...items.map((text) => ({ id: newId("p"), text, done: false }))],
+              },
+            },
+          ];
+          break;
+        }
+        case "add_todo": {
+          const time = c.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(c.time) ? c.time : undefined;
+          const a = c.appointmentId ? s.appointments?.find((x) => x.id === c.appointmentId) : undefined;
+          label = `To-do ${c.date}${time ? ` ${time}` : ""}: ${c.title}`;
+          if (!isDate(c.date)) throw new Error("date is unclear");
+          actions = [
+            {
+              type: "upsertTodo",
+              todo: {
+                id: newId("t"),
+                title: c.title,
+                date: c.date,
+                ...(time ? { time } : {}),
+                ...(c.notes ? { notes: c.notes } : {}),
+                ...(a ? { appointmentId: a.id } : {}),
+                done: false,
               },
             },
           ];

@@ -4,6 +4,7 @@ import { currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engi
 import { endOf } from "./appointments";
 import { busyNow, effectiveCapacity } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
+import { todoDigestMinutes } from "./todos";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
 /**
@@ -111,6 +112,37 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
           .join(" "),
       });
     }
+  }
+
+  // 1c. Dated to-dos: timed ones at their time; untimed ones in one digest when work starts.
+  for (const td of state.todos ?? []) {
+    if (td.done || td.date !== today || !td.time) continue;
+    const at = parseClock(td.time);
+    if (minutes >= at && minutes < at + 60)
+      add({
+        key: `todo:${td.id}:${td.date}T${td.time}`,
+        title: `To-do: ${td.title}`,
+        body: td.notes ?? "",
+        urgent: true,
+      });
+  }
+  const untimed = (state.todos ?? []).filter((td) => !td.done && !td.time && td.date <= today);
+  if (untimed.length && minutes >= todoDigestMinutes(state)) {
+    const due = untimed.filter((td) => td.date === today);
+    const late = untimed.length - due.length;
+    add({
+      key: `todos:${today}`,
+      title: untimed.length === 1 ? `To-do: ${untimed[0].title}` : `${untimed.length} to-dos today`,
+      body:
+        untimed.length === 1
+          ? late
+            ? "Overdue."
+            : ""
+          : `${untimed
+              .slice(0, 4)
+              .map((td) => td.title)
+              .join(" · ")}${late ? ` (${late} overdue)` : ""}`,
+    });
   }
 
   // 2. Routines with a clock time, not ticked after a grace period.
