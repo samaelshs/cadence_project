@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from "react";
 import type { Seed } from "@/domain/types";
 import { initState, reduce, stamp, type Action, type AppState, type SeedSource } from "./state";
-import { getSupabase, supabaseRemote } from "./supabase";
+import { getSupabase } from "./supabase";
+import { supabaseRemote } from "./supabase-remote";
 import { rebase, syncOnce, type Local, type SyncOutcome } from "./sync";
 
 /**

@@ -36,6 +36,10 @@ export interface PushPayload {
   tag?: string;
   url?: string;
   urgent?: boolean;
+  /** No sound or vibration. */
+  silent?: boolean;
+  /** Hydration nudge: the service worker adds "drank" / "skip" buttons. */
+  water?: { key: string; glassMl: number; token: string };
 }
 
 /**

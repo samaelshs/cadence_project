@@ -1,6 +1,7 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
 import { currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
+import { waterNudge, waterToday } from "./hydration";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
 /**
@@ -16,6 +17,10 @@ export interface Reminder {
   body: string;
   /** Escalation: louder channel / re-notify. */
   urgent?: boolean;
+  /** No sound or vibration (e.g. during a focus block). */
+  silent?: boolean;
+  /** A hydration nudge: the notification gets "drank" / "skip" buttons. */
+  water?: { glassMl: number };
 }
 
 /** A routine nudge goes out this long after its target time, if not ticked. */
@@ -98,7 +103,21 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
     }
   }
 
-  // 4. Daily: hard/official deadlines tomorrow or today, chase-by dates, over capacity.
+  // 4. Hydration, silent during a focus block so it doesn't break focus.
+  const water = waterNudge(state, instant);
+  if (water) {
+    const t = waterToday(state, instant);
+    const ago = water.sinceMinutes;
+    add({
+      key: water.key,
+      title: `Water: a glass now (${water.glassMl} ml)?`,
+      body: `${t.totalMl} / ${t.targetMl} ml today · ${ago >= 90 ? `${Math.round(ago / 60)} h` : `${ago} min`} since the last one.`,
+      silent: !!state.active,
+      water: { glassMl: water.glassMl },
+    });
+  }
+
+  // 5. Daily: hard/official deadlines tomorrow or today, chase-by dates, over capacity.
   if (minutes >= parseClock(DAILY_DIGEST_AT)) {
     for (const o of state.obligations) {
       if (o.status !== "active") continue;
