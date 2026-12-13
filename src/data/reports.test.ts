@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import example from "../../seed/example.json";
 import type { Obligation, Seed } from "@/domain/types";
-import { academicReport, routineReport, timeReport, trackingStart, waterReport } from "./reports";
+import {
+  academicReport,
+  routineReport,
+  timeReport,
+  trackBreakdown,
+  trackingStart,
+  waterReport,
+} from "./reports";
 import { initState, type AppState, type SessionLog } from "./state";
 
 // Today is Monday 2026-12-14. Example routines: r1 water, r2 medication, r3 screens off.
@@ -182,5 +189,29 @@ describe("academic report", () => {
 
   it("tracking starts at the first activity", () => {
     expect(trackingStart(initState(seed), T)).toBe(T);
+  });
+});
+
+describe("track breakdown", () => {
+  it("splits a track into parts weighted by hours, with steps", () => {
+    const base = initState(example as Seed);
+    const algo = base.obligations.find((o) => o.id === "algo-guide")!;
+    const extra: Obligation = {
+      ...algo,
+      id: "algo-exam",
+      title: "Exam prep",
+      estimateHours: 4,
+      doneHours: 4,
+      deadlines: [],
+    };
+    const s: AppState = { ...base, obligations: [...base.obligations, extra] };
+    const b = trackBreakdown(s, "2026-12-14", "algo");
+    expect(b.parts.map((p) => p.id).sort()).toEqual(["algo-exam", "algo-guide"]);
+    // (2 + 4) of (12 + 4) hours
+    expect(b.fraction).toBeCloseTo(6 / 16);
+    expect(b.parts.find((p) => p.id === "algo-exam")!.status).toBe("done");
+    const guide = b.parts.find((p) => p.id === "algo-guide")!;
+    expect(guide.steps.length).toBe(s.steps.filter((x) => x.obligationId === "algo-guide").length);
+    expect(trackBreakdown(s, "2026-12-14", "nope").parts).toEqual([]);
   });
 });

@@ -209,3 +209,22 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 2. **Stateless APIs and conversation**: each API call knows only what you send. A follow-up needs the earlier turns sent again.
 3. **Batching notifications** (digest): one message for many items respects attention better than many messages.
 4. **Dependencies between proposals**: validate in order against the state as it would be after the earlier ones; re-check only what the user actually picked.
+
+---
+
+## 2026-12-14 — Medication
+
+**Built**
+- `src/data/meds.ts`, `MedsPanel.tsx`, `/api/dose`: doses that remind until taken, a "Taken" button on the notification, a dose log; 7 tests.
+
+**Concepts to learn**
+1. **Same data, different rules**: a dose and a checklist item look alike, but their failure costs differ, so their reminder policy differs. Model the policy, not just the list.
+2. **Idempotency as a safety feature**: "keep the first time taken" makes a double tap harmless and answers "did I already take it?".
+3. **Generalising after the second use**: the signed-token code was written for water; the second user (doses) turned it into one helper with a purpose prefix per use.
+4. **Priority under a limit**: when a tick can send at most three notifications, order decides what gets dropped.
+5. **Stale closures in React**: `setM({ ...m, ...patch })` reads `m` from the render that created the handler; several quick updates overwrite each other. `setM((prev) => …)` always builds on the latest state.
+6. **Missing data is not zero (again)**: days before tracking started must not show as missed.
+
+**Also today: track breakdown** (`trackBreakdown` in `src/data/reports.ts`, `TrackDetail.tsx`)
+7. **Aggregates and drill-down**: a summary number earns trust when you can open it and see what it's made of. The tile's total is the parts weighted by hours, so a 30 h build moves it more than a 3 h admin item.
+8. **Reuse a calculation instead of copying it**: the breakdown uses the same status rules as the Reports view, so the two can never disagree.

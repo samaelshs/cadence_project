@@ -19,6 +19,7 @@ import { Reports } from "./Reports";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
+import { MedsPanel } from "./MedsPanel";
 import { TrackRail } from "./TrackRail";
 import { useClock } from "./useClock";
 
@@ -102,6 +103,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         capacity={capacity}
         lastTouched={state.lastTouched}
         today={today}
+        state={state}
       />
 
       <DownResources
@@ -205,6 +207,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               instant={instant}
               effectiveToday={capacityOn(capacity, today)}
             />
+            <MedsPanel state={state} today={today} instant={instant} tz={tz} />
             <TodosPanel state={state} today={today} />
             <AppointmentsPanel state={state} instant={instant} onOpen={() => setView("appointments")} />
             <Routines

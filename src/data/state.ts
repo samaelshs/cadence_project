@@ -11,6 +11,7 @@ import type {
 } from "@/domain/types";
 import { setPrepDone, upsertAppointment, upsertDoctor, type Appointment, type Doctor } from "./appointments";
 import { deleteTodo, setTodoDone, upsertTodo, type Todo } from "./todos";
+import { setDoses, upsertMedication, type DoseLog, type Medication } from "./meds";
 import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
@@ -55,6 +56,9 @@ export interface AppState extends Seed {
   appointments?: Appointment[];
   /** Dated one-off to-dos (ADR 0011). */
   todos?: Todo[];
+  /** Medication and when each dose was taken (ADR 0012). */
+  medications?: Medication[];
+  doseLog?: DoseLog;
 }
 
 export interface ActiveSession {
@@ -386,7 +390,9 @@ export type Action =
   | { type: "setPrepDone"; appointmentId: string; prepId: string; done: boolean }
   | { type: "upsertTodo"; todo: Todo }
   | { type: "setTodoDone"; id: string; done: boolean }
-  | { type: "deleteTodo"; id: string };
+  | { type: "deleteTodo"; id: string }
+  | { type: "upsertMedication"; medication: Medication }
+  | { type: "setDoses"; ids: string[]; date: ISODate; at: string | null };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -440,5 +446,9 @@ export function reduce(state: AppState, a: Action): AppState {
       return setTodoDone(state, a.id, a.done);
     case "deleteTodo":
       return deleteTodo(state, a.id);
+    case "upsertMedication":
+      return upsertMedication(state, a.medication);
+    case "setDoses":
+      return setDoses(state, a.ids, a.date, a.at);
   }
 }
