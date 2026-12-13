@@ -66,3 +66,23 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 6. **Row-level security policies** for `select`, `insert` and `update` separately; `with check` validates the new row.
 7. **PWA basics.** Manifest (name, icons, `display: standalone`), maskable icons and the safe zone, service worker lifecycle (`install`, `activate`, `clients.claim`), and why the worker caches nothing here.
 8. **The PNG format.** Signature, chunks (IHDR, IDAT, IEND), CRC-32, zlib-compressed scanlines with a filter byte. `make-icons.mjs` writes one by hand.
+
+---
+
+## 2026-12-13 — Push reminders
+
+**Built**
+- `src/data/reminders.ts`: reminder rules as a pure function, 7 tests (quiet hours, routines, window start, overrun escalation, daily digest, cap of 3).
+- `0002_push.sql`: push subscriptions (RLS per user) and a server-only reminder log.
+- `src/server/push.ts`, `/api/tick`, `/api/push/test`; `supabase/schedule.sql` (pg_cron + pg_net).
+- Client: "Turn on reminders" and "send test" in the account bar; the service worker shows the notifications.
+
+**Concepts to learn**
+1. **Web Push and VAPID.** The browser's push service (Google's, for Chrome) holds a subscription (endpoint + keys). The server signs requests with a VAPID key pair so the push service knows who's sending; the payload is encrypted for the device.
+2. **Service worker `push` and `notificationclick` events** (`public/sw.js`), and why push needs `userVisibleOnly: true`.
+3. **Scheduling in the database: `pg_cron` + `pg_net`.** A cron job inside Postgres that makes an HTTP call. Compare with platform cron (Vercel's free plan runs daily only).
+4. **Idempotency keys.** Each reminder has a key; logging sent keys makes "every 15 minutes" safe.
+5. **Secret hygiene in Next.js.** Only `NEXT_PUBLIC_*` variables reach the browser. The service-role key bypasses RLS, so it lives only on the server.
+6. **Constant-time comparison** for secrets (`bearerMatches`): a normal `===` can return early and leak, through timing, how many characters matched.
+7. **Same rules on client and server.** The tick runs the exact engine the app runs, so a reminder never disagrees with the screen.
+8. **ESM vs CommonJS interop.** `web-push` v4 has no default export: `import webpush from` passed tsc and the tests but failed in the real bundler. Calling the real endpoint caught it.
