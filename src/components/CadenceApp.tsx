@@ -8,6 +8,7 @@ import { companionFor, dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
 import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
+import { Hydration } from "./Hydration";
 import { Drawer, NowCard } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
@@ -167,6 +168,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               today={today}
               onSet={(id, done) => dispatch({ type: "setRoutine", id, today, done })}
             />
+            <Hydration state={state} instant={instant} />
             <Fillers
               fillers={state.fillers}
               onProgress={(id, progress) => dispatch({ type: "setFillerProgress", id, progress })}

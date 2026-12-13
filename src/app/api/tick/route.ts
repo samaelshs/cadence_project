@@ -1,6 +1,7 @@
 import { dueReminders } from "@/data/reminders";
 import type { AppState } from "@/data/state";
 import { adminClient, bearerMatches, sendToUser } from "@/server/push";
+import { signWaterToken } from "@/server/water";
 
 /**
  * Called every 15 minutes by Supabase (pg_cron + pg_net, see
@@ -43,8 +44,14 @@ async function tick() {
       const result = await sendToUser(sb, doc.user_id, {
         title: r.title,
         body: r.body,
-        tag: r.key,
+        tag: r.water ? "water" : r.key, // a new water nudge replaces the old one
         urgent: r.urgent,
+        silent: r.silent,
+        water: r.water && {
+          key: r.key,
+          glassMl: r.water.glassMl,
+          token: signWaterToken(process.env.CRON_SECRET!, { u: doc.user_id, k: r.key, g: r.water.glassMl }),
+        },
       });
       if (result.devices === 0) break; // nobody to tell: don't log, try again later
       await sb.from("reminder_log").insert({ user_id: doc.user_id, key: r.key });

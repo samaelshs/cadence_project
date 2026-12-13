@@ -4,7 +4,7 @@ A personal task **dispatcher**: instead of showing a long list and leaving the c
 
 Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual layout, tiny first actions to beat initiation friction, and explicit pacing so distant deadlines don't vanish until they're a crisis.
 
-> **Status:** v0.1 in progress. Engine, main screen, offline-first sync, installable PWA, push reminders and in-app task editing are built. See the [roadmap](#roadmap).
+> **Status:** v0.1 in progress. Engine, main screen, offline-first sync, installable PWA, push reminders, in-app task editing and hydration tracking are built. See the [roadmap](#roadmap).
 
 ## What it does
 
@@ -19,6 +19,7 @@ Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual la
 - **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
 - **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
 - **Push reminders** — every 15 minutes the server runs the same rules on the synced state: unticked medication routine, focus-window start with the first action, a block running over (hyperfocus guard), chase dates, hard deadlines. Few, specific, never during quiet hours ([ADR 0004](docs/decisions/0004-reminders.md)).
+- **Hydration** — a nudge every N minutes while awake (silent during a focus block), answered from the notification itself: "Drank 250 ml" or "Skip", recorded without opening the app. The water day runs 02:00–02:00 ([ADR 0006](docs/decisions/0006-hydration.md)).
 - **Offline-first sync** — works without a connection; changes from the laptop and phone merge by replaying actions ([ADR 0003](docs/decisions/0003-sync.md)). Installable on Android as an app.
 
 ## Stack
@@ -69,7 +70,7 @@ The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/e
 ## Roadmap
 
 - **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅, push reminders ✅, add/edit tasks in the app ✅
-- **v0.2** — hydration reminders + water log (day runs 02:00–02:00), Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
+- **v0.2** — hydration nudges + water log ✅, Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
 - **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
 - **v0.4** — Alexa announcements, Android hyperfocus guard
 

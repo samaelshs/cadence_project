@@ -106,3 +106,23 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **One validator, two uses**: the form shows errors; the reducer refuses invalid actions.
 6. **Controlled forms with number inputs**: an empty field is `NaN`, not `0`, so it shows as a validation error instead of a silent zero.
 7. **Responsive grids**: the deadline row was unusable at 375 px (label field 25 px wide). The fix uses `minmax(0, 1fr)` columns and moves the label to its own row on small screens. Measuring element boxes in the browser caught it; a screenshot didn't.
+
+---
+
+## 2026-12-13 — Hydration
+
+**Built**
+- `src/data/hydration.ts`: water day (02:00 boundary), daily totals, the nudge rule, `logWater` / `removeWater` / `setHydration`; 9 tests.
+- Notification buttons → `/api/water` with a signed token (`src/server/water.ts`, 2 tests); `public/sw.js` handles the buttons, with an open-the-app fallback.
+- `src/components/Hydration.tsx`: the water panel (one tap, other amount, undo, settings).
+- `supabaseRemote` moved to `src/data/supabase-remote.ts` so the server can reuse it.
+
+**Concepts to learn**
+1. **Notification actions**: `showNotification({ actions })` and `event.action` in `notificationclick`. Android shows at most two buttons.
+2. **Signed, expiring tokens (HMAC)**: the server can trust data that went through the phone because it can recompute the signature. Compare with JWTs, which are the same idea plus a standard format.
+3. **Domain separation**: one secret, two uses (cron auth and water tokens), so each signature is prefixed with what it's for.
+4. **`timingSafeEqual`** from Node's crypto, versus the hand-written constant-time compare in `bearerMatches`.
+5. **Server-side writes into a client-synced document**: the server goes through the same `reduce` and the same `rev` check as a device, so devices just see one more change to rebase on.
+6. **Day boundaries that aren't midnight**: shift the clock by the boundary, then take the date.
+7. **`"use client"` modules can't be called from server code**: the server gets a reference stub, not the function. Shared code goes in modules without the directive.
+8. **React: don't `setState` inside an effect** to read the URL; initialise state lazily with `useState(() => …)` and keep the effect for side effects.

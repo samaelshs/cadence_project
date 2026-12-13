@@ -10,6 +10,13 @@ import type {
   Step,
 } from "@/domain/types";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
+import {
+  logWater,
+  removeWater,
+  setHydration,
+  type HydrationSettings,
+  type WaterEntry,
+} from "./hydration";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 
 /**
@@ -39,6 +46,9 @@ export interface AppState extends Seed {
    * them: seed merges no longer touch them (src/data/edit.ts).
    */
   edited?: string[];
+  /** Missing means defaults (src/data/hydration.ts). */
+  hydration?: HydrationSettings;
+  waterLog?: WaterEntry[];
 }
 
 export interface ActiveSession {
@@ -373,7 +383,10 @@ export type Action =
   | { type: "mergeSeed"; seed: Seed; source: SeedSource }
   | { type: "upsertObligation"; obligation: Obligation }
   | { type: "upsertStep"; step: Step }
-  | { type: "deleteStep"; id: string };
+  | { type: "deleteStep"; id: string }
+  | { type: "logWater"; entry: WaterEntry }
+  | { type: "removeWater"; id: string }
+  | { type: "setHydration"; settings: HydrationSettings };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -405,5 +418,11 @@ export function reduce(state: AppState, a: Action): AppState {
       return upsertStep(state, a.step);
     case "deleteStep":
       return deleteStep(state, a.id);
+    case "logWater":
+      return logWater(state, a.entry);
+    case "removeWater":
+      return removeWater(state, a.id);
+    case "setHydration":
+      return setHydration(state, a.settings);
   }
 }
