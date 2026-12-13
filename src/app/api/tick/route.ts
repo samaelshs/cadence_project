@@ -2,7 +2,7 @@ import { dueReminders } from "@/data/reminders";
 import type { AppState } from "@/data/state";
 import { adminClient, bearerMatches, sendToUser } from "@/server/push";
 import { refreshCalendar, usersDueForRefresh } from "@/server/calendar";
-import { signWaterToken } from "@/server/water";
+import { signDoseToken, signWaterToken } from "@/server/water";
 
 /** Calendar refreshes can take a few seconds per feed. */
 export const maxDuration = 60;
@@ -48,13 +48,16 @@ async function tick() {
       const result = await sendToUser(sb, doc.user_id, {
         title: r.title,
         body: r.body,
-        tag: r.water ? "water" : r.key, // a new water nudge replaces the old one
+        tag: r.water ? "water" : (r.tag ?? r.key), // a newer nudge of the same kind replaces the old one
         urgent: r.urgent,
         silent: r.silent,
         water: r.water && {
           key: r.key,
           glassMl: r.water.glassMl,
           token: signWaterToken(process.env.CRON_SECRET!, { u: doc.user_id, k: r.key, g: r.water.glassMl }),
+        },
+        dose: r.dose && {
+          token: signDoseToken(process.env.CRON_SECRET!, { u: doc.user_id, ids: r.dose.ids, d: r.dose.date }),
         },
       });
       if (result.devices === 0) break; // nobody to tell: don't log, try again later

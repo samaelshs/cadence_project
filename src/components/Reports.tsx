@@ -20,7 +20,7 @@ import type { AppState } from "@/data/state";
  */
 const SERIES = "#338ced";
 const BASELINE = "#474747";
-const STATUS: Record<ProgressStatus, { color: string; icon: string; label: string }> = {
+export const STATUS: Record<ProgressStatus, { color: string; icon: string; label: string }> = {
   "on-track": { color: "#0aac23", icon: "✓", label: "On track" },
   behind: { color: "#fbb315", icon: "▲", label: "Behind" },
   "at-risk": { color: "#dc3c3d", icon: "⚠", label: "At risk" },

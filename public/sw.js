@@ -9,6 +9,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   const data = event.data ? event.data.json() : {};
   const water = data.water;
+  const dose = data.dose;
   event.waitUntil(
     self.registration.showNotification(data.title || "Cadence", {
       body: data.body || "",
@@ -24,8 +25,10 @@ self.addEventListener("push", (event) => {
             { action: "drank", title: `Drank ${water.glassMl} ml` },
             { action: "skip", title: "Skip" },
           ]
-        : [],
-      data: { url: data.url || "/", water },
+        : dose
+          ? [{ action: "taken", title: "Taken" }]
+          : [],
+      data: { url: data.url || "/", water, dose },
     }),
   );
 });
@@ -40,7 +43,28 @@ function openApp(url) {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { url = "/", water } = event.notification.data || {};
+  const { url = "/", water, dose } = event.notification.data || {};
+
+  // Medication "Taken": record it on the server, without opening the app.
+  if (dose && event.action === "taken") {
+    event.waitUntil(
+      fetch("/api/dose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: dose.token }),
+      })
+        .then((res) => {
+          if (!res.ok) throw new Error(String(res.status));
+        })
+        // Offline or failed: open the app so it can be ticked there.
+        .catch(() => openApp("/?meds=open")),
+    );
+    return;
+  }
+  if (dose) {
+    event.waitUntil(openApp("/?meds=open"));
+    return;
+  }
 
   // Hydration buttons: record the answer on the server, without opening the app.
   if (water && (event.action === "drank" || event.action === "skip")) {

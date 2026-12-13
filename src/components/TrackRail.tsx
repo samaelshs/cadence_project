@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import type { CapacityConfig, ISODate, Obligation, Track } from "@/domain/types";
+import type { AppState } from "@/data/state";
+import { TrackDetail } from "./TrackDetail";
 import { computePace } from "@/engine/pacing";
 import type { SlackInfo } from "@/engine/slack";
 import { daysBetween } from "@/engine/time";
@@ -24,6 +27,7 @@ const DOT: Record<Health, string> = {
 /**
  * One tile per track, always in the same order (track.position).
  * State is shown by colour only; tiles never move, so nothing hides.
+ * Tapping a tile opens its parts (obligations) and their steps below the rail.
  */
 export function TrackRail(props: {
   tracks: Track[];
@@ -32,7 +36,9 @@ export function TrackRail(props: {
   capacity: CapacityConfig;
   lastTouched: Record<string, ISODate>;
   today: ISODate;
+  state: AppState;
 }) {
+  const [open, setOpen] = useState<string | null>(null);
   const tiles = [...props.tracks]
     .filter((t) => !t.archived)
     .sort((a, b) => a.position - b.position)
@@ -43,9 +49,7 @@ export function TrackRail(props: {
       const done = obs.reduce((s, o) => s + Math.min(o.doneHours, o.estimateHours), 0);
       const pct = est > 0 ? Math.round((done / est) * 100) : 0;
 
-      const worstSlack = Math.min(
-        ...active.map((o) => props.slack.get(o.id)?.slackHours ?? Infinity),
-      );
+      const worstSlack = Math.min(...active.map((o) => props.slack.get(o.id)?.slackHours ?? Infinity));
       const behindShare = Math.max(
         0,
         ...active.map((o) => {
@@ -55,8 +59,7 @@ export function TrackRail(props: {
       );
       const last = props.lastTouched[track.id];
       const since = last ? daysBetween(last, props.today) : undefined;
-      const neglected =
-        track.quotaPerWeek > 0 && since !== undefined && since > 7 / track.quotaPerWeek;
+      const neglected = track.quotaPerWeek > 0 && since !== undefined && since > 7 / track.quotaPerWeek;
 
       let health: Health = "ok";
       if (active.length === 0) health = "frozen";
@@ -67,23 +70,36 @@ export function TrackRail(props: {
     });
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-      {tiles.map(({ track, pct, health, since }) => (
-        <div key={track.id} className={`rounded-lg border px-3 py-2 ${STYLE[health]}`}>
-          <div className="flex items-center gap-2">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[health]}`} />
-            <span className="truncate text-sm font-medium">{track.name}</span>
-          </div>
-          <div className="mt-1 h-1 overflow-hidden rounded bg-zinc-800">
-            <div className="h-full bg-zinc-300" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="mt-1 text-xs text-zinc-400">
-            {health === "frozen"
-              ? "paused"
-              : `${pct}% · ${since === undefined ? "not started" : since === 0 ? "today" : `${since}d ago`}`}
-          </div>
-        </div>
-      ))}
+    <div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {tiles.map(({ track, pct, health, since }) => (
+          <button
+            key={track.id}
+            onClick={() => setOpen(open === track.id ? null : track.id)}
+            aria-expanded={open === track.id}
+            aria-controls={open === track.id ? `track-detail-${track.id}` : undefined}
+            className={`rounded-lg border px-3 py-2 text-left transition hover:brightness-125 ${STYLE[health]} ${
+              open === track.id ? "ring-2 ring-zinc-300" : ""
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[health]}`} />
+              <span className="truncate text-sm font-medium">{track.name}</span>
+            </div>
+            <div className="mt-1 h-1 overflow-hidden rounded bg-zinc-800">
+              <div className="h-full bg-zinc-300" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="mt-1 text-xs text-zinc-400">
+              {health === "frozen"
+                ? "paused"
+                : `${pct}% · ${since === undefined ? "not started" : since === 0 ? "today" : `${since}d ago`}`}
+            </div>
+          </button>
+        ))}
+      </div>
+      {open && (
+        <TrackDetail state={props.state} today={props.today} trackId={open} onClose={() => setOpen(null)} />
+      )}
     </div>
   );
 }

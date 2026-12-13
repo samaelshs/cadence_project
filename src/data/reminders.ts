@@ -1,10 +1,11 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
-import { currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
+import { addDays, currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
 import { endOf } from "./appointments";
 import { busyNow, effectiveCapacity } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
 import { todoDigestMinutes } from "./todos";
+import { dueDoses, scheduledOn } from "./meds";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
 /**
@@ -24,6 +25,10 @@ export interface Reminder {
   silent?: boolean;
   /** A hydration nudge: the notification gets "drank" / "skip" buttons. */
   water?: { glassMl: number };
+  /** A medication reminder: the notification gets a "Taken" button. */
+  dose?: { ids: string[]; date: string };
+  /** Notification tag: a newer reminder with the same tag replaces the old one. */
+  tag?: string;
 }
 
 /** A routine nudge goes out this long after its target time, if not ticked. */
@@ -71,6 +76,34 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
             urgent: i > 0,
           });
         }
+      });
+    }
+  }
+
+  // 0. Medication first: it's the one thing that must not be dropped by MAX_PER_TICK.
+  for (const g of dueDoses(state, today, minutes)) {
+    const names = g.meds.map((m) => (m.dose ? `${m.name} (${m.dose})` : m.name));
+    add({
+      key: `med:${today}:${g.time}:${g.round}`,
+      title: g.round === 0 ? `Medication: ${names.join(", ")}` : `Still not taken: ${names.join(", ")}`,
+      body:
+        g.round === 0
+          ? `Planned for ${g.time}. Tap Taken once you have.`
+          : `Planned for ${g.time}. Tap Taken once you have, or open Cadence if you skipped it.`,
+      urgent: g.round > 0,
+      dose: { ids: g.meds.map((m) => m.id), date: today },
+      tag: `med:${today}:${g.time}`,
+    });
+  }
+  // A weekly dose (one weekday only, e.g. an injection) is announced the evening before.
+  if (minutes >= parseClock(APPOINTMENT_EVE_AT)) {
+    const tomorrow = addDays(today, 1);
+    for (const m of state.medications ?? []) {
+      if (m.optional || m.days?.length !== 1 || !scheduledOn(m, tomorrow)) continue;
+      add({
+        key: `med-eve:${m.id}:${tomorrow}`,
+        title: `Tomorrow: ${m.name}`,
+        body: `${m.dose ? `${m.dose}, ` : ""}${m.time ? `at ${m.time}` : "tomorrow"}.${m.notes ? ` ${m.notes}` : ""}`,
       });
     }
   }
@@ -233,7 +266,8 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
     }
   }
 
-  return out.slice(0, MAX_PER_TICK);
+  // Medication goes first, so a busy tick never drops a dose reminder.
+  return [...out.filter((r) => r.dose), ...out.filter((r) => !r.dose)].slice(0, MAX_PER_TICK);
 }
 
 /** Exposed for tests and the UI. */

@@ -275,3 +275,44 @@ export function academicReport(state: AppState, today: ISODate, f: AcademicFilte
     .filter((r) => f.withinDays === null || (r.deadline && r.deadline.daysLeft <= f.withinDays))
     .sort((a, b) => (a.deadline?.date ?? "9999").localeCompare(b.deadline?.date ?? "9999"));
 }
+
+export interface TrackPart extends ProgressRow {
+  steps: {
+    id: string;
+    title: string;
+    minutes: number;
+    status: "todo" | "doing" | "done";
+    blocked: boolean;
+  }[];
+}
+
+/**
+ * One track broken into its parts (obligations), each with the same status
+ * the Reports view uses, and its steps. The tile's total is these parts
+ * weighted by estimated hours.
+ */
+export function trackBreakdown(state: AppState, today: ISODate, trackId: string) {
+  const ids = new Set(state.obligations.filter((o) => o.trackId === trackId).map((o) => o.id));
+  const done = new Set(state.steps.filter((s) => s.status === "done").map((s) => s.id));
+  const parts: TrackPart[] = academicReport(state, today, {
+    semester: "all",
+    withinDays: null,
+    showClosed: true,
+  })
+    .filter((r) => ids.has(r.id))
+    .map((r) => ({
+      ...r,
+      steps: state.steps
+        .filter((s) => s.obligationId === r.id)
+        .map((s) => ({
+          id: s.id,
+          title: s.title,
+          minutes: s.minutes,
+          status: s.status,
+          blocked: s.status !== "done" && s.blockedBy.some((b) => !done.has(b)),
+        })),
+    }));
+  const est = parts.reduce((s, p) => s + p.estimateHours, 0);
+  const got = parts.reduce((s, p) => s + Math.min(p.doneHours, p.estimateHours), 0);
+  return { parts, fraction: est > 0 ? got / est : 0, doneHours: got, estimateHours: est };
+}

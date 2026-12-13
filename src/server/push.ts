@@ -22,11 +22,7 @@ export function adminClient(): SupabaseClient {
 let vapidReady = false;
 function ensureVapid() {
   if (vapidReady) return;
-  setVapidDetails(
-    env("VAPID_SUBJECT"),
-    env("NEXT_PUBLIC_VAPID_PUBLIC_KEY"),
-    env("VAPID_PRIVATE_KEY"),
-  );
+  setVapidDetails(env("VAPID_SUBJECT"), env("NEXT_PUBLIC_VAPID_PUBLIC_KEY"), env("VAPID_PRIVATE_KEY"));
   vapidReady = true;
 }
 
@@ -40,6 +36,8 @@ export interface PushPayload {
   silent?: boolean;
   /** Hydration nudge: the service worker adds "drank" / "skip" buttons. */
   water?: { key: string; glassMl: number; token: string };
+  /** Medication reminder: the service worker adds a "Taken" button. */
+  dose?: { token: string };
 }
 
 /**
