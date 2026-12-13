@@ -13,7 +13,7 @@ import {
   setFillerProgress,
   startSession,
   toDispatchInput,
-  toggleRoutine,
+  setRoutine,
 } from "./state";
 
 const seed = example as Seed;
@@ -52,7 +52,7 @@ describe("breaks", () => {
     s = endSession(s, { instant: T1, today, minutes: 60, finished: false });
     expect(breakDue(s, "2026-12-14T11:40:00+02:00")).toBeDefined();
     expect(breakDue(s, "2026-12-14T12:16:00+02:00")).toBeUndefined();
-    expect(breakDue(skipBreak(s), "2026-12-14T11:40:00+02:00")).toBeUndefined();
+    expect(breakDue(skipBreak(s, s.sessions[0].endedAt), "2026-12-14T11:40:00+02:00")).toBeUndefined();
   });
 
   it("short blocks don't", () => {
@@ -97,11 +97,12 @@ describe("seed merge", () => {
 });
 
 describe("routines", () => {
-  it("toggles per day", () => {
+  it("sets per day, idempotently", () => {
     let s = initState(seed);
-    s = toggleRoutine(s, "r1", today);
+    s = setRoutine(s, "r1", today, true);
+    s = setRoutine(s, "r1", today, true);
     expect(s.routineLog[today]).toEqual(["r1"]);
-    s = toggleRoutine(s, "r1", today);
+    s = setRoutine(s, "r1", today, false);
     expect(s.routineLog[today]).toEqual([]);
   });
 });

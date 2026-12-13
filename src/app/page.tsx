@@ -3,6 +3,8 @@ import path from "node:path";
 import { Suspense } from "react";
 import { CadenceApp } from "@/components/CadenceApp";
 import type { Seed } from "@/domain/types";
+// Bundled at build time, so it always exists (also on Vercel).
+import example from "../../seed/example.json";
 
 /**
  * Server Component: reads the seed from disk (personal if present,
@@ -19,8 +21,9 @@ async function loadSeed(): Promise<{ seed: Seed; source: "personal" | "example" 
     const seed = JSON.parse(await readFile(path.join(dir, "personal.json"), "utf8"));
     return { seed, source: "personal" };
   } catch {
-    const seed = JSON.parse(await readFile(path.join(dir, "example.json"), "utf8"));
-    return { seed, source: "example" };
+    // No personal seed (e.g. on the deployed site): the account's data
+    // arrives through sync after sign-in.
+    return { seed: example as Seed, source: "example" };
   }
 }
 

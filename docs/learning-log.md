@@ -45,3 +45,24 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **Merging configuration with progress.** `mergeSeed` separates *definition* (from the seed) from *history* (from the state): a pattern that also applies to database migrations.
 6. **Validating data with tests.** The "personal seed shape" test checks every reference (step → obligation, blocker, resource) in the real seed, so a typo can't silently hide a task.
 7. **Testing with real data before trusting a model.** The engine passed all its fixture tests and still gave a wrong ranking on the real seed. Running it on real data showed the flaw (see ADR 0002).
+
+---
+
+## 2026-12-13 — Sync across devices, installable app
+
+**Built**
+- ADR 0003: one JSONB state document per user, replayable actions, optimistic concurrency. The unapplied normalized schema moved to `docs/design/`.
+- `Action` + `reduce` in `src/data/state.ts`; actions made replay-safe (`setRoutine` instead of toggle, `skipBreak` names its session).
+- `src/data/sync.ts`: the sync protocol against a `Remote` interface, tested with two simulated offline devices (`MemoryRemote`).
+- `src/data/supabase.ts`: the Supabase `Remote` (conditional update on `rev`); email-code sign-in; sync status bar.
+- PWA: `manifest.ts`, generated icons (`scripts/make-icons.mjs`, no dependencies), service worker ready for push.
+
+**Concepts to learn**
+1. **Optimistic concurrency control.** Save with `where rev = expected`; zero rows updated means someone else saved first. Compare with locking (pessimistic).
+2. **Event sourcing, lightly.** State changes as data (actions) applied by a reducer. Replaying pending actions on a newer state is the same idea as `git rebase`.
+3. **Idempotency.** An action that gives the same result when applied twice ("set done") is safe to replay; "toggle" is not.
+4. **Dependency inversion for testing.** The sync engine depends on a `Remote` interface, not on Supabase, so a 20-line in-memory fake can test conflict handling deterministically.
+5. **Supabase auth with OTP codes; publishable vs secret keys.** The publishable key is safe in the browser because RLS policies decide what each user can touch. The secret key bypasses RLS and must never reach a client.
+6. **Row-level security policies** for `select`, `insert` and `update` separately; `with check` validates the new row.
+7. **PWA basics.** Manifest (name, icons, `display: standalone`), maskable icons and the safe zone, service worker lifecycle (`install`, `activate`, `clients.claim`), and why the worker caches nothing here.
+8. **The PNG format.** Signature, chunks (IHDR, IDAT, IEND), CRC-32, zlib-compressed scanlines with a filter byte. `make-icons.mjs` writes one by hand.

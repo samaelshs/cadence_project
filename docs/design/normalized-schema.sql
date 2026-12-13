@@ -1,4 +1,4 @@
--- Cadence: initial schema.
+-- Cadence: normalized schema (NOT APPLIED). Kept for reference; see ADR 0003.
 -- Mirrors src/domain/types.ts. Every row belongs to one user (auth.uid()),
 -- and row-level security makes sure nobody can read anyone else's rows.
 

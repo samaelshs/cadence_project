@@ -1,24 +1,11 @@
 "use client";
 
 import type { Seed } from "@/domain/types";
-import {
-  activeConstraints,
-  breakDue,
-  skipBreak,
-  cancelSession,
-  cantNow,
-  clearConstraints,
-  endSession,
-  setFillerProgress,
-  setResourceAvailable,
-  setWaitingResolved,
-  startSession,
-  toDispatchInput,
-  toggleRoutine,
-} from "@/data/state";
-import { reset, update, useCadence } from "@/data/store";
-import { companionFor, dispatch } from "@/engine/dispatch";
+import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
+import { dispatch, reset, useCadence } from "@/data/store";
+import { companionFor, dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
+import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
 import { Drawer, NowCard } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
@@ -28,26 +15,26 @@ import { useClock } from "./useClock";
 const fmtHM = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | "example" }) {
-  const state = useCadence(seed);
+export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource }) {
+  const state = useCadence(seed, source);
   const clock = useClock(state?.settings.timeZone);
   if (!state || !clock) {
     return <main className="p-6 text-zinc-500">Loading…</main>;
   }
 
-  const input = toDispatchInput(state, clock);
-  const result = dispatch(input);
+  const result = rank(toDispatchInput(state, clock));
   const slack = computeSlack(state.obligations, state.settings.capacity, clock.today);
   const spare = Math.min(...[...slack.values()].map((s) => s.slackHours));
   const constraints = activeConstraints(state, clock.today);
   const tz = state.settings.timeZone;
+  const { instant, today } = clock;
 
   const active = state.active;
   const activeStep = active && state.steps.find((s) => s.id === active.stepId);
   const activeOb = activeStep && state.obligations.find((o) => o.id === activeStep.obligationId);
 
-  const pause = breakDue(state, clock.instant);
-  const start = (stepId: string) => update((s) => startSession(s, stepId, clock.instant));
+  const pause = breakDue(state, instant);
+  const start = (stepId: string) => dispatch({ type: "startSession", stepId, instant });
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">
@@ -65,9 +52,11 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
         </div>
       </header>
 
-      {source === "example" && (
+      <AccountBar />
+
+      {state.seedSource === "example" && (
         <div className="rounded-lg bg-zinc-800 px-3 py-2 text-sm text-zinc-300">
-          Showing example data. Add <code>seed/personal.json</code> to use your own.
+          Showing example data. Sign in to load your own.
         </div>
       )}
 
@@ -77,14 +66,14 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
         slack={slack}
         capacity={state.settings.capacity}
         lastTouched={state.lastTouched}
-        today={clock.today}
+        today={today}
       />
 
       <DownResources
         resources={state.resources}
-        instant={clock.instant}
+        instant={instant}
         timeZone={tz}
-        onRestore={(id) => update((s) => setResourceAvailable(s, id))}
+        onRestore={(resourceId) => dispatch({ type: "setResourceAvailable", resourceId })}
       />
       {(constraints.loadCeiling || constraints.maxMinutes) && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -94,7 +83,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
           {constraints.maxMinutes && (
             <span className="rounded-full bg-zinc-800 px-3 py-1">≤ {constraints.maxMinutes} min</span>
           )}
-          <button onClick={() => update(clearConstraints)} className="text-zinc-400 underline">
+          <button onClick={() => dispatch({ type: "clearConstraints" })} className="text-zinc-400 underline">
             clear
           </button>
         </div>
@@ -109,8 +98,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
               startedAt={active.startedAt}
               timeZone={tz}
               companion={companionFor(activeStep, result.ranked)}
-              onEnd={(e) => update((s) => endSession(s, { ...e, instant: clock.instant, today: clock.today }))}
-              onCancel={() => update(cancelSession)}
+              onEnd={(e) => dispatch({ type: "endSession", ...e, instant: new Date().toISOString(), today })}
+              onCancel={() => dispatch({ type: "cancelSession" })}
             />
           ) : pause ? (
             <section className="rounded-2xl border border-emerald-800 bg-emerald-950/30 p-6">
@@ -125,7 +114,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
                 {pause.afterMinutes} min block done. Water, a small meal, stand up. No screens needed.
               </p>
               <button
-                onClick={() => update(skipBreak)}
+                onClick={() => dispatch({ type: "skipBreak", endedAt: pause.endedAt })}
                 className="mt-4 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:text-zinc-200"
               >
                 Skip break
@@ -137,9 +126,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
                 s={result.now}
                 resources={state.resources}
                 onStart={start}
-                onCantNow={(reason, stepId) =>
-                  update((s) => cantNow(s, reason, clock.instant, clock.today, stepId))
-                }
+                onCantNow={(reason, stepId) => dispatch({ type: "cantNow", reason, instant, today, stepId })}
               />
               <Drawer items={result.alternatives} onStart={start} />
             </>
@@ -155,33 +142,32 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: "personal" | 
         <aside className="flex flex-col gap-3">
           <Routines
             routines={state.routines}
-            done={state.routineLog[clock.today] ?? []}
-            today={clock.today}
-            onToggle={(id) => update((s) => toggleRoutine(s, id, clock.today))}
+            done={state.routineLog[today] ?? []}
+            today={today}
+            onSet={(id, done) => dispatch({ type: "setRoutine", id, today, done })}
           />
           <Fillers
             fillers={state.fillers}
-            onProgress={(id, p) => update((s) => setFillerProgress(s, id, p))}
+            onProgress={(id, progress) => dispatch({ type: "setFillerProgress", id, progress })}
           />
           <Waiting
             items={state.waitingOn}
-            today={clock.today}
-            onResolve={(id) => update((s) => setWaitingResolved(s, id, true))}
+            today={today}
+            onResolve={(id) => dispatch({ type: "setWaitingResolved", id, resolved: true })}
           />
         </aside>
       </div>
 
       <footer className="mt-6 flex justify-between text-xs text-zinc-600">
-        <span>
-          v0.1 · data stored on this device · {source} seed
-        </span>
+        <span>v0.1 · {state.seedSource} data</span>
         <button
           onClick={() => {
-            if (confirm("Erase all progress on this device and reload from the seed?")) reset(seed);
+            if (confirm("Erase this device's copy? If you're signed in, your account's data downloads again."))
+              reset(seed, source);
           }}
           className="underline hover:text-zinc-400"
         >
-          reset local data
+          reset this device
         </button>
       </footer>
     </main>

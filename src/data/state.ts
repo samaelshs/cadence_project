@@ -10,15 +10,17 @@ import type {
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 
 /**
- * The whole app state, as stored on the device (localStorage) in v0.1.
- * Every change goes through a pure function below: old state in, new
- * state out. The UI never mutates state directly, so every action is
- * testable and the later move to Supabase only swaps where state is saved.
+ * The whole app state: one document, stored on the device and synced to
+ * Supabase (ADR 0003). Every change is an `Action` applied by `reduce`,
+ * a pure function: old state in, new state out. The UI never mutates
+ * state directly, so every change is testable and can be replayed.
  */
 export interface AppState extends Seed {
   version: 1;
   /** Fingerprint of the seed this state was built from. */
   seedStamp: string;
+  /** Where the seed came from. Example-seeded state is never uploaded. */
+  seedSource: SeedSource;
   snoozes: Snooze[];
   /** "Can't now" constraints; they apply only on the day they were set. */
   constraints: Constraints & { date?: ISODate };
@@ -46,6 +48,8 @@ export interface SessionLog {
   breadcrumb?: string;
 }
 
+export type SeedSource = "personal" | "example";
+
 /** Small, stable string hash (djb2), to detect seed changes. */
 export function stamp(seed: Seed): string {
   const s = JSON.stringify(seed);
@@ -54,11 +58,12 @@ export function stamp(seed: Seed): string {
   return (h >>> 0).toString(36);
 }
 
-export function initState(seed: Seed): AppState {
+export function initState(seed: Seed, seedSource: SeedSource = "personal"): AppState {
   return {
     ...structuredClone(seed),
     version: 1,
     seedStamp: stamp(seed),
+    seedSource,
     snoozes: [],
     constraints: {},
     lastTouched: {},
@@ -74,7 +79,7 @@ export function initState(seed: Seed): AppState {
  * (hours done, step status, breadcrumbs, filler progress, resolved items).
  * Items removed from the seed disappear.
  */
-export function mergeSeed(state: AppState, seed: Seed): AppState {
+export function mergeSeed(state: AppState, seed: Seed, source: SeedSource = "personal"): AppState {
   const keep = <T extends { id: string }>(
     fromSeed: T[],
     fromState: T[],
@@ -90,6 +95,7 @@ export function mergeSeed(state: AppState, seed: Seed): AppState {
   return {
     ...state,
     seedStamp: stamp(seed),
+    seedSource: source,
     settings: structuredClone(seed.settings),
     tracks: structuredClone(seed.tracks),
     routines: structuredClone(seed.routines),
@@ -252,18 +258,18 @@ export const BREAK_MINUTES = 45;
 export function breakDue(
   state: AppState,
   instant: ISODateTime,
-): { until: ISODateTime; afterMinutes: number } | undefined {
+): { until: ISODateTime; afterMinutes: number; endedAt: ISODateTime } | undefined {
   const last = state.sessions.at(-1);
   if (!last || state.active || last.minutes < BREAK_AFTER_MINUTES) return undefined;
   if (state.breakSkippedFor === last.endedAt) return undefined;
   const until = Date.parse(last.endedAt) + BREAK_MINUTES * 60_000;
   if (Date.parse(instant) >= until) return undefined;
-  return { until: new Date(until).toISOString(), afterMinutes: last.minutes };
+  return { until: new Date(until).toISOString(), afterMinutes: last.minutes, endedAt: last.endedAt };
 }
 
-export function skipBreak(state: AppState): AppState {
-  const last = state.sessions.at(-1);
-  return last ? { ...state, breakSkippedFor: last.endedAt } : state;
+/** Skip the break after the session that ended at `endedAt`. */
+export function skipBreak(state: AppState, endedAt: ISODateTime): AppState {
+  return { ...state, breakSkippedFor: endedAt };
 }
 
 export function clearConstraints(state: AppState): AppState {
@@ -290,14 +296,15 @@ export function setFillerProgress(
   };
 }
 
-export function toggleRoutine(state: AppState, id: string, today: ISODate): AppState {
-  const done = state.routineLog[today] ?? [];
+/**
+ * Mark a routine done or not done for a day. "Set", not "toggle": replaying
+ * it twice (e.g. after a sync conflict) gives the same result.
+ */
+export function setRoutine(state: AppState, id: string, today: ISODate, done: boolean): AppState {
+  const list = (state.routineLog[today] ?? []).filter((x) => x !== id);
   return {
     ...state,
-    routineLog: {
-      ...state.routineLog,
-      [today]: done.includes(id) ? done.filter((x) => x !== id) : [...done, id],
-    },
+    routineLog: { ...state.routineLog, [today]: done ? [...list, id] : list },
   };
 }
 
@@ -306,4 +313,57 @@ export function setWaitingResolved(state: AppState, id: string, resolved: boolea
     ...state,
     waitingOn: state.waitingOn.map((w) => (w.id === id ? { ...w, resolved } : w)),
   };
+}
+
+// ---------------------------------------------------------------- reducer
+
+/**
+ * Every change to the state, as plain serializable data. Actions carry
+ * their own times, so replaying one later gives the same result.
+ */
+export type Action =
+  | { type: "startSession"; stepId: string; instant: ISODateTime }
+  | { type: "cancelSession" }
+  | {
+      type: "endSession";
+      instant: ISODateTime;
+      today: ISODate;
+      minutes: number;
+      finished: boolean;
+      breadcrumb?: string;
+    }
+  | { type: "cantNow"; reason: CantNowReason; instant: ISODateTime; today: ISODate; stepId?: string }
+  | { type: "clearConstraints" }
+  | { type: "setResourceAvailable"; resourceId: string }
+  | { type: "setFillerProgress"; id: string; progress: FillerTask["progress"] }
+  | { type: "setRoutine"; id: string; today: ISODate; done: boolean }
+  | { type: "setWaitingResolved"; id: string; resolved: boolean }
+  | { type: "skipBreak"; endedAt: ISODateTime }
+  | { type: "mergeSeed"; seed: Seed; source: SeedSource };
+
+export function reduce(state: AppState, a: Action): AppState {
+  switch (a.type) {
+    case "startSession":
+      return startSession(state, a.stepId, a.instant);
+    case "cancelSession":
+      return cancelSession(state);
+    case "endSession":
+      return endSession(state, a);
+    case "cantNow":
+      return cantNow(state, a.reason, a.instant, a.today, a.stepId);
+    case "clearConstraints":
+      return clearConstraints(state);
+    case "setResourceAvailable":
+      return setResourceAvailable(state, a.resourceId);
+    case "setFillerProgress":
+      return setFillerProgress(state, a.id, a.progress);
+    case "setRoutine":
+      return setRoutine(state, a.id, a.today, a.done);
+    case "setWaitingResolved":
+      return setWaitingResolved(state, a.id, a.resolved);
+    case "skipBreak":
+      return skipBreak(state, a.endedAt);
+    case "mergeSeed":
+      return mergeSeed(state, a.seed, a.source);
+  }
 }

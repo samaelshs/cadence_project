@@ -2,84 +2,240 @@
 
 import { useSyncExternalStore } from "react";
 import type { Seed } from "@/domain/types";
-import { initState, mergeSeed, stamp, type AppState } from "./state";
+import { initState, reduce, stamp, type Action, type AppState, type SeedSource } from "./state";
+import { getSupabase, supabaseRemote } from "./supabase";
+import { rebase, syncOnce, type Local, type SyncOutcome } from "./sync";
 
 /**
- * v0.1 persistence: the app state lives in this device's localStorage.
- * React reads it through useSyncExternalStore, the standard hook for
- * subscribing to data that lives outside React. The Supabase version
- * will keep the same `update(fn)` API and change only where state is saved.
+ * The client-side store.
+ *
+ * - State lives on the device (localStorage) so the app works offline.
+ * - Every change is an Action: applied locally at once, queued, and
+ *   synced to Supabase when signed in (ADR 0003).
+ * - React reads it through useSyncExternalStore, the standard hook for
+ *   data that lives outside React.
  */
 
-const KEY = "cadence:v1";
-let state: AppState | null = null;
+const KEY = "cadence:v2";
+const LEGACY_KEY = "cadence:v1";
+const SYNC_EVERY_MS = 60_000;
+
+export interface SyncStatus {
+  /** local: no Supabase configured. */
+  mode: "local" | "signed-out" | "signed-in";
+  email?: string;
+  phase: "idle" | "syncing" | "error" | "offline";
+  lastOutcome?: SyncOutcome;
+  lastSyncedAt?: string;
+  message?: string;
+  pending: number;
+}
+
+let local: Local | null = null;
+let status: SyncStatus = { mode: "local", phase: "idle", pending: 0 };
+let userId: string | null = null;
+let started = false;
 const listeners = new Set<() => void>();
 
-function load(seed: Seed): AppState {
+const emit = () => listeners.forEach((l) => l());
+
+function setStatus(patch: Partial<SyncStatus>) {
+  status = { ...status, ...patch, pending: local?.pending.length ?? 0 };
+  emit();
+}
+
+// ------------------------------------------------------------ persistence
+
+function read(seed: Seed, source: SeedSource): Local {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const saved = JSON.parse(raw) as AppState;
-      if (saved.version === 1) {
-        return saved.seedStamp === stamp(seed) ? saved : mergeSeed(saved, seed);
-      }
+    if (raw) return JSON.parse(raw) as Local;
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      // v1 stored the bare state. Keep its progress.
+      const state = JSON.parse(legacy) as AppState;
+      return { state: { ...state, seedSource: state.seedSource ?? source }, rev: 0, pending: [] };
     }
   } catch {
     /* corrupt or unavailable storage: start fresh */
   }
-  return initState(seed);
+  return { state: initState(seed, source), rev: 0, pending: [] };
 }
 
-function save(s: AppState) {
+function write() {
+  if (!local) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    localStorage.setItem(KEY, JSON.stringify(local));
+    localStorage.removeItem(LEGACY_KEY);
   } catch {
     /* storage full or blocked: keep working in memory */
   }
 }
 
+// ------------------------------------------------------------ actions
+
+/** Queue actions only when they can reach an account. */
+const shouldQueue = () => userId !== null || (local?.rev ?? 0) > 0;
+
+/** Apply an action locally, save it, and schedule a sync. */
+export function dispatch(action: Action) {
+  if (!local) return;
+  local = {
+    ...local,
+    state: reduce(local.state, action),
+    pending: shouldQueue() ? [...local.pending, action] : local.pending,
+  };
+  write();
+  setStatus({});
+  scheduleSync(800);
+}
+
+/** Wipe this device's copy. If signed in, the account's data comes back on the next sync. */
+export function reset(seed: Seed, source: SeedSource) {
+  local = { state: initState(seed, source), rev: 0, pending: [] };
+  write();
+  setStatus({});
+  scheduleSync(0);
+}
+
+// ------------------------------------------------------------ sync
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+let running = false;
+let again = false;
+
+function scheduleSync(delay: number) {
+  clearTimeout(timer);
+  timer = setTimeout(runSync, delay);
+}
+
+async function runSync() {
+  const sb = getSupabase();
+  if (!sb || !userId || !local) return;
+  if (running) {
+    again = true;
+    return;
+  }
+  running = true;
+  const snapshot = local;
+  setStatus({ phase: "syncing" });
+  try {
+    const result = await syncOnce(snapshot, supabaseRemote(sb, userId));
+    // Actions taken while the request was in flight: replay them on the result.
+    const extra = local.pending.slice(snapshot.pending.length);
+    local = {
+      state: rebase(result.local.state, extra),
+      rev: result.local.rev,
+      pending: [...result.local.pending, ...extra],
+    };
+    write();
+    setStatus({
+      phase: "idle",
+      lastOutcome: result.outcome,
+      lastSyncedAt: new Date().toISOString(),
+      message:
+        result.outcome === "no-remote-data"
+          ? "Your account has no data yet. Sign in once on the laptop that has your personal seed."
+          : undefined,
+    });
+  } catch (e) {
+    setStatus({
+      phase: navigator.onLine ? "error" : "offline",
+      message: e instanceof Error ? e.message : String(e),
+    });
+  } finally {
+    running = false;
+    if (again || (local?.pending.length ?? 0) > snapshot.pending.length) {
+      again = false;
+      scheduleSync(500);
+    }
+  }
+}
+
+/** Wire up auth and sync triggers once, in the browser. */
+function start() {
+  if (started) return;
+  started = true;
+  const sb = getSupabase();
+  if (!sb) return;
+
+  setStatus({ mode: "signed-out" });
+  sb.auth.onAuthStateChange((_event, session) => {
+    const id = session?.user.id ?? null;
+    const changed = id !== userId;
+    userId = id;
+    setStatus({ mode: id ? "signed-in" : "signed-out", email: session?.user.email });
+    if (id && changed) scheduleSync(0);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") scheduleSync(0);
+  });
+  window.addEventListener("online", () => scheduleSync(0));
+  setInterval(() => scheduleSync(0), SYNC_EVERY_MS);
+}
+
+// ------------------------------------------------------------ auth
+
+export async function sendCode(email: string) {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Sync is not configured");
+  const { error } = await sb.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: window.location.origin },
+  });
+  if (error) throw error;
+}
+
+export async function verifyCode(email: string, token: string) {
+  const sb = getSupabase();
+  if (!sb) throw new Error("Sync is not configured");
+  const { error } = await sb.auth.verifyOtp({ email, token, type: "email" });
+  if (error) throw error;
+}
+
+export async function signOut() {
+  await getSupabase()?.auth.signOut();
+}
+
+// ------------------------------------------------------------ React hooks
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  // Keep tabs in sync: another tab saving fires a "storage" event here.
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY && e.newValue) {
-      state = JSON.parse(e.newValue);
-      listener();
-    }
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-/** Apply a pure action (old state → new state), save it, re-render. */
-export function update(action: (s: AppState) => AppState) {
-  if (!state) return;
-  state = action(state);
-  save(state);
-  listeners.forEach((l) => l());
-}
-
-/** Wipe local data and start again from the seed. */
-export function reset(seed: Seed) {
-  state = initState(seed);
-  save(state);
-  listeners.forEach((l) => l());
+  return () => listeners.delete(listener);
 }
 
 /** The current app state; null during server rendering. */
-export function useCadence(seed: Seed): AppState | null {
+export function useCadence(seed: Seed, source: SeedSource): AppState | null {
   return useSyncExternalStore(
     subscribe,
     () => {
-      if (!state) {
-        state = load(seed);
-        save(state);
+      if (!local) {
+        local = read(seed, source);
+        // A changed seed is applied as an action, so it syncs like any change.
+        // Example data is never merged into real data.
+        const fresh = stamp(seed) !== local.state.seedStamp;
+        if (fresh && (source === "personal" || local.state.seedSource === "example")) {
+          local = {
+            ...local,
+            state: reduce(local.state, { type: "mergeSeed", seed, source }),
+            pending:
+              local.rev > 0 ? [...local.pending, { type: "mergeSeed", seed, source }] : local.pending,
+          };
+        }
+        write();
+        queueMicrotask(start);
       }
-      return state;
+      return local.state;
     },
+    () => null,
+  );
+}
+
+export function useSyncStatus(): SyncStatus | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => status,
     () => null,
   );
 }

@@ -4,7 +4,7 @@ A personal task **dispatcher**: instead of showing a long list and leaving the c
 
 Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual layout, tiny first actions to beat initiation friction, and explicit pacing so distant deadlines don't vanish until they're a crisis.
 
-> **Status:** v0.1 in progress. The engine and the first usable screen work locally (data stored on the device). Database sync, installable PWA and notifications come next. See the [roadmap](#roadmap).
+> **Status:** v0.1 in progress. Engine, main screen, offline-first sync across devices and installable PWA are built. Push notifications come next. See the [roadmap](#roadmap).
 
 ## What it does
 
@@ -18,6 +18,7 @@ Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual la
 - **Filler pool** — no-deadline micro chores, kept out of the ranking, offered only when there's a gap.
 - **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
 - **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
+- **Offline-first sync** — works without a connection; changes from the laptop and phone merge by replaying actions ([ADR 0003](docs/decisions/0003-sync.md)). Installable on Android as an app.
 
 ## Stack
 
@@ -37,9 +38,10 @@ Why these: [docs/decisions/0001-architecture.md](docs/decisions/0001-architectur
 ```
 src/domain/      domain types — the shape of everything
 src/engine/      pure prioritization engine (no I/O): time, slack, pacing, dispatch
-src/data/        app state and actions (pure), device storage
+src/data/        app state, actions + reducer (pure), sync engine, device storage, Supabase adapter
 src/components/  UI: Now card, drawer, active session, track rail, panels
-supabase/        database migrations
+supabase/        database migration (one state document per user, row-level security)
+scripts/         icon generator
 docs/            decisions (ADRs), domain model, learning log
 seed/            example seed data (personal seed files are git-ignored)
 ```
@@ -52,21 +54,22 @@ npm test          # engine tests
 npm run dev       # app at http://localhost:3000
 ```
 
-The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/example.json`. Progress is kept in the browser's local storage; editing the seed later keeps that progress (see `mergeSeed`).
+The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/example.json`. Without Supabase keys it runs local-only. To sync across devices and deploy, follow [docs/setup.md](docs/setup.md).
 
 ## Documentation
 
 - [Domain model](docs/domain-model.md) — entities and why each exists
+- [Setup](docs/setup.md) — Supabase, Vercel, installing on the phone
 - [Decisions](docs/decisions/) — architecture decision records
 - [Learning log](docs/learning-log.md) — what was built, and the concepts behind it
 
 ## Roadmap
 
-- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅ · next: Supabase sync, add/edit tasks in the app, installable PWA, push notifications
+- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅ · next: push reminders, add/edit tasks in the app
 - **v0.2** — Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
 - **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
 - **v0.4** — Alexa announcements, Android hyperfocus guard
 
 ## Privacy
 
-This repository is public; personal data is not. Real tasks, health appointments and schedules live only in the database, protected by row-level security. Personal seed files match `/seed/personal*` and are git-ignored.
+This repository is public; personal data is not. Real tasks, health appointments and schedules live only on the user's devices and in their own database row, protected by row-level security. Personal seed files (`/seed/personal*`) and `.env.local` are git-ignored, and a device showing example data never uploads it to an account.

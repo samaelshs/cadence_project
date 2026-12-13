@@ -13,7 +13,7 @@ export function Routines(props: {
   routines: Routine[];
   done: string[];
   today: ISODate;
-  onToggle: (id: string) => void;
+  onSet: (id: string, done: boolean) => void;
 }) {
   const day = weekday(props.today);
   const items = props.routines
@@ -32,7 +32,7 @@ export function Routines(props: {
           return (
             <li key={r.id}>
               <button
-                onClick={() => props.onToggle(r.id)}
+                onClick={() => props.onSet(r.id, !done)}
                 role="checkbox"
                 aria-checked={done}
                 aria-label={r.title}
