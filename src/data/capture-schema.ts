@@ -1,22 +1,25 @@
 import * as z from "zod";
 
 /**
- * What Claude may propose from a quick capture (ADR 0010). Every field is
- * required (null when unknown) so the schema works with structured outputs;
- * ranges and ids are checked in capture.ts, not trusted from here.
+ * What Claude may propose from a quick capture (ADR 0010).
+ *
+ * The format is described to Claude in plain text (CAPTURE_FORMAT) and the
+ * answer is checked here: the API's constrained decoding rejected this many
+ * variants ("compiled grammar is too large"). Optional fields may be null or
+ * missing. Ranges and ids are checked again in capture.ts.
  */
 
-const date = z.string().describe("Local date, YYYY-MM-DD");
-const time = z.string().describe("Local time, HH:MM (24 h)");
+const date = z.string();
+const time = z.string();
 const deadlineKind = z.enum(["official", "hard", "soft", "personal"]);
 const load = z.enum(["heavy", "medium", "light", "physical"]);
+const opt = <T extends z.ZodType>(t: T) => t.nullish();
+const list = z
+  .array(z.string())
+  .nullish()
+  .transform((x) => x ?? []);
 
-const stepFields = {
-  title: z.string(),
-  firstAction: z.string().describe("The first concrete physical action, e.g. 'Open the slides for week 9'"),
-  minutes: z.number().describe("Estimated length, 5 to 240"),
-  load,
-};
+const stepFields = { title: z.string(), firstAction: z.string(), minutes: z.number(), load };
 
 export const ChangeSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -24,8 +27,8 @@ export const ChangeSchema = z.discriminatedUnion("kind", [
     trackId: z.string(),
     title: z.string(),
     estimateHours: z.number(),
-    deadline: z.object({ date, kind: deadlineKind, label: z.string().nullable() }),
-    firstStep: z.object(stepFields).nullable(),
+    deadline: z.object({ date, kind: deadlineKind, label: opt(z.string()) }),
+    firstStep: opt(z.object(stepFields)),
   }),
   z.object({ kind: z.literal("add_step"), obligationId: z.string(), ...stepFields }),
   z.object({
@@ -33,44 +36,81 @@ export const ChangeSchema = z.discriminatedUnion("kind", [
     obligationId: z.string(),
     date,
     deadlineKind,
-    label: z.string().nullable(),
+    label: opt(z.string()),
   }),
   z.object({ kind: z.literal("log_water"), ml: z.number() }),
   z.object({
     kind: z.literal("add_doctor"),
     name: z.string(),
-    role: z.string().nullable(),
-    durationMinutes: z.number().nullable(),
-    travelMinutes: z.number().nullable(),
-    prep: z.array(z.string()),
+    role: opt(z.string()),
+    durationMinutes: opt(z.number()),
+    travelMinutes: opt(z.number()),
+    prep: list,
   }),
   z.object({
     kind: z.literal("book_appointment"),
     doctorId: z.string(),
     date,
     time,
-    durationMinutes: z.number().nullable(),
-    prep: z.array(z.string()).describe("Extra prep for this visit, beyond the doctor's standing prep"),
-    notes: z.string().nullable(),
+    durationMinutes: opt(z.number()),
+    prep: list,
+    notes: opt(z.string()),
   }),
   z.object({ kind: z.literal("move_appointment"), appointmentId: z.string(), date, time }),
   z.object({ kind: z.literal("cancel_appointment"), appointmentId: z.string() }),
-  z.object({
-    kind: z.literal("add_appointment_prep"),
-    appointmentId: z.string(),
-    items: z.array(z.string()),
-  }),
+  z.object({ kind: z.literal("add_appointment_prep"), appointmentId: z.string(), items: list }),
   z.object({ kind: z.literal("add_appointment_note"), appointmentId: z.string(), note: z.string() }),
 ]);
 
-export const CaptureResultSchema = z.object({
-  reply: z
-    .string()
-    .describe(
-      "One or two short sentences to the user: what you propose, an answer, or one clarifying question",
-    ),
-  changes: z.array(ChangeSchema),
-});
-
 export type Change = z.infer<typeof ChangeSchema>;
-export type CaptureResult = z.infer<typeof CaptureResultSchema>;
+export interface CaptureResult {
+  reply: string;
+  changes: Change[];
+}
+
+/** The answer format, as Claude reads it in the system prompt. */
+export const CAPTURE_FORMAT = `Answer with one JSON object and nothing else (no code fences):
+{"reply": string, "changes": Change[]}
+
+reply: one or two short sentences to the user: what you propose, an answer, or one clarifying question.
+
+Change is one of (dates "YYYY-MM-DD", times "HH:MM" 24 h, local; "?" = may be null):
+{"kind":"add_obligation","trackId":string,"title":string,"estimateHours":number,"deadline":{"date":date,"kind":"official"|"hard"|"soft"|"personal","label":string?},"firstStep":{"title":string,"firstAction":string,"minutes":number,"load":"heavy"|"medium"|"light"|"physical"}?}
+{"kind":"add_step","obligationId":string,"title":string,"firstAction":string,"minutes":number,"load":"heavy"|"medium"|"light"|"physical"}
+{"kind":"add_deadline","obligationId":string,"date":date,"deadlineKind":"official"|"hard"|"soft"|"personal","label":string?}
+{"kind":"log_water","ml":number}
+{"kind":"add_doctor","name":string,"role":string?,"durationMinutes":number?,"travelMinutes":number?,"prep":string[]}
+{"kind":"book_appointment","doctorId":string,"date":date,"time":time,"durationMinutes":number?,"prep":string[] (extra prep beyond the doctor's standing prep),"notes":string?}
+{"kind":"move_appointment","appointmentId":string,"date":date,"time":time}
+{"kind":"cancel_appointment","appointmentId":string}
+{"kind":"add_appointment_prep","appointmentId":string,"items":string[]}
+{"kind":"add_appointment_note","appointmentId":string,"note":string}`;
+
+/**
+ * Read Claude's answer: the JSON object (tolerating code fences or text
+ * around it), with each change checked on its own so one bad change doesn't
+ * lose the rest. null if there's no usable object at all.
+ */
+export function parseCaptureAnswer(text: string): (CaptureResult & { dropped: number }) | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object") return null;
+  const { reply, changes } = raw as { reply?: unknown; changes?: unknown };
+  const items = Array.isArray(changes) ? changes : [];
+  const ok = items.flatMap((c) => {
+    const r = ChangeSchema.safeParse(c);
+    return r.success ? [r.data] : [];
+  });
+  return {
+    reply: typeof reply === "string" ? reply : "",
+    changes: ok,
+    dropped: items.length - ok.length,
+  };
+}
