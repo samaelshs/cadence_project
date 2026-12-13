@@ -135,7 +135,7 @@ async function runSync() {
       lastSyncedAt: new Date().toISOString(),
       message:
         result.outcome === "no-remote-data"
-          ? "Your account has no data yet. Sign in once on the laptop that has your personal seed."
+          ? "Your account is empty and this page only has example data. On the laptop, run `npm run dev`, open http://localhost:3000 and sign in there: that uploads your real data."
           : undefined,
     });
   } catch (e) {

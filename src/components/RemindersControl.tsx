@@ -9,8 +9,15 @@ export function RemindersControl() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Some browsers (e.g. Brave with Google push services off) throw here.
+  const refresh = () =>
+    getPushState().then(setState, (e) => {
+      setState("unsupported");
+      setNote(`push unavailable in this browser (${e instanceof Error ? e.message : String(e)}). Try Chrome.`);
+    });
+
   useEffect(() => {
-    getPushState().then(setState);
+    refresh();
   }, []);
 
   if (!state || state === "unconfigured") return null;
@@ -25,7 +32,7 @@ export function RemindersControl() {
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
-      getPushState().then(setState);
+      refresh();
     }
   };
 
@@ -49,7 +56,7 @@ export function RemindersControl() {
           </button>
         </>
       ) : state === "unsupported" ? (
-        <span>reminders: install the app to enable</span>
+        <span>reminders not available in this browser</span>
       ) : state === "denied" ? (
         <span className="text-amber-300">notifications blocked in browser settings</span>
       ) : (

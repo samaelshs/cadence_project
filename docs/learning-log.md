@@ -86,3 +86,23 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 6. **Constant-time comparison** for secrets (`bearerMatches`): a normal `===` can return early and leak, through timing, how many characters matched.
 7. **Same rules on client and server.** The tick runs the exact engine the app runs, so a reminder never disagrees with the screen.
 8. **ESM vs CommonJS interop.** `web-push` v4 has no default export: `import webpush from` passed tsc and the tests but failed in the real bundler. Calling the real endpoint caught it.
+
+**Incident worth remembering (2026-12-13):** the filled-in `schedule.sql`, with the real cron secret, was committed and pushed to the public repo. Response: **rotate** the secret (new value in `.env.local`, Vercel and the cron job), which makes the leaked one useless. Rewriting git history isn't needed once the secret is dead. Prevention: templates with placeholders are committed; filled-in copies use a git-ignored name (`*.local.sql`). Also: SQL migrations should be idempotent (`if not exists`, `drop policy if exists`), because they get re-run by hand.
+
+---
+
+## 2026-12-13 — Editing tasks in the app
+
+**Built**
+- `src/data/edit.ts`: validation, `upsertObligation`, `upsertStep`, `deleteStep`, `newId`; 7 tests, including the seed-merge rules.
+- `src/components/Planner.tsx`: the **Plan** view (tracks → obligations → steps, add/edit forms, deadlines, resources, "only after" dependencies).
+- `mergeSeed` respects `state.edited` ([ADR 0005](decisions/0005-editing.md)).
+
+**Concepts to learn**
+1. **Source of truth and ownership.** Two places can change the same data (seed file, app). Decide per item who wins, write the rule down, test it.
+2. **Tombstones.** A deletion must be remembered, or a merge from an older copy resurrects the item. Here the id stays in `edited` after the item is gone.
+3. **Upsert + idempotency.** "Set the whole item" actions replay safely; "add 1 h" actions would not.
+4. **Client-generated ids.** The id is part of the action, so the same action creates the same item on every device.
+5. **One validator, two uses**: the form shows errors; the reducer refuses invalid actions.
+6. **Controlled forms with number inputs**: an empty field is `NaN`, not `0`, so it shows as a validation error instead of a silent zero.
+7. **Responsive grids**: the deadline row was unusable at 375 px (label field 25 px wide). The fix uses `minmax(0, 1fr)` columns and moves the label to its own row on small screens. Measuring element boxes in the browser caught it; a screenshot didn't.

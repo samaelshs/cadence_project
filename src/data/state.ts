@@ -4,9 +4,12 @@ import type {
   FillerTask,
   ISODate,
   ISODateTime,
+  Obligation,
   Seed,
   Snooze,
+  Step,
 } from "@/domain/types";
+import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 
 /**
@@ -31,6 +34,11 @@ export interface AppState extends Seed {
   cantNowLog: { stepId?: string; reason: CantNowReason; at: ISODateTime }[];
   /** endedAt of the session whose break was skipped. */
   breakSkippedFor?: ISODateTime;
+  /**
+   * Obligation/step ids created, edited or deleted in the app. The app owns
+   * them: seed merges no longer touch them (src/data/edit.ts).
+   */
+  edited?: string[];
 }
 
 export interface ActiveSession {
@@ -78,6 +86,9 @@ export function initState(seed: Seed, seedSource: SeedSource = "personal"): AppS
  * exists (titles, estimates, deadlines); the state keeps what happened
  * (hours done, step status, breadcrumbs, filler progress, resolved items).
  * Items removed from the seed disappear.
+ *
+ * Obligations and steps the app owns (`state.edited`) are left as the app
+ * has them: kept if edited, kept if created in the app, absent if deleted.
  */
 export function mergeSeed(state: AppState, seed: Seed, source: SeedSource = "personal"): AppState {
   const keep = <T extends { id: string }>(
@@ -92,6 +103,18 @@ export function mergeSeed(state: AppState, seed: Seed, source: SeedSource = "per
     });
   };
 
+  const owned = new Set(state.edited ?? []);
+  const respectEdits = <T extends { id: string }>(merged: T[], fromSeed: T[], fromState: T[]): T[] => {
+    const inState = new Map(fromState.map((x) => [x.id, x]));
+    const inSeed = new Set(fromSeed.map((x) => x.id));
+    const out = merged.flatMap((x) => {
+      if (!owned.has(x.id)) return [x];
+      const mine = inState.get(x.id);
+      return mine ? [mine] : []; // deleted in the app: stays deleted
+    });
+    return [...out, ...fromState.filter((x) => owned.has(x.id) && !inSeed.has(x.id))];
+  };
+
   return {
     ...state,
     seedStamp: stamp(seed),
@@ -99,16 +122,24 @@ export function mergeSeed(state: AppState, seed: Seed, source: SeedSource = "per
     settings: structuredClone(seed.settings),
     tracks: structuredClone(seed.tracks),
     routines: structuredClone(seed.routines),
-    obligations: keep(seed.obligations, state.obligations, (o, f) => ({
-      ...f,
-      doneHours: Math.max(f.doneHours, o.doneHours),
-      status: o.status === "done" ? "done" : f.status,
-    })),
-    steps: keep(seed.steps, state.steps, (o, f) => ({
-      ...f,
-      status: o.status === "todo" ? f.status : o.status,
-      breadcrumb: o.breadcrumb ?? f.breadcrumb,
-    })),
+    obligations: respectEdits(
+      keep(seed.obligations, state.obligations, (o, f) => ({
+        ...f,
+        doneHours: Math.max(f.doneHours, o.doneHours),
+        status: o.status === "done" ? "done" : f.status,
+      })),
+      seed.obligations,
+      state.obligations,
+    ),
+    steps: respectEdits(
+      keep(seed.steps, state.steps, (o, f) => ({
+        ...f,
+        status: o.status === "todo" ? f.status : o.status,
+        breadcrumb: o.breadcrumb ?? f.breadcrumb,
+      })),
+      seed.steps,
+      state.steps,
+    ),
     resources: keep(seed.resources, state.resources, (o, f) => ({
       ...f,
       unavailableUntil: o.unavailableUntil,
@@ -339,7 +370,10 @@ export type Action =
   | { type: "setRoutine"; id: string; today: ISODate; done: boolean }
   | { type: "setWaitingResolved"; id: string; resolved: boolean }
   | { type: "skipBreak"; endedAt: ISODateTime }
-  | { type: "mergeSeed"; seed: Seed; source: SeedSource };
+  | { type: "mergeSeed"; seed: Seed; source: SeedSource }
+  | { type: "upsertObligation"; obligation: Obligation }
+  | { type: "upsertStep"; step: Step }
+  | { type: "deleteStep"; id: string };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -365,5 +399,11 @@ export function reduce(state: AppState, a: Action): AppState {
       return skipBreak(state, a.endedAt);
     case "mergeSeed":
       return mergeSeed(state, a.seed, a.source);
+    case "upsertObligation":
+      return upsertObligation(state, a.obligation);
+    case "upsertStep":
+      return upsertStep(state, a.step);
+    case "deleteStep":
+      return deleteStep(state, a.id);
   }
 }

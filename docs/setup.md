@@ -50,7 +50,19 @@ Request the link and open it on the same device: the link only completes a sign-
 2. **Supabase → Project Settings → API keys → Secret keys**: create/copy a secret key (`sb_secret_…`) and paste it into `.env.local` as `SUPABASE_SECRET_KEY=`. This key bypasses row-level security: it goes only in `.env.local` and Vercel, never in code or chat.
 3. **Vercel → Settings → Environment Variables**: add all five new variables from `.env.local` (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, `SUPABASE_SECRET_KEY`), then **redeploy** (env changes apply only to new deployments).
 4. **Supabase → Database → Extensions**: enable `pg_cron` and `pg_net`.
-5. Open [`supabase/schedule.sql`](../supabase/schedule.sql), copy it into the SQL Editor, replace `YOUR-APP.vercel.app` and `YOUR_CRON_SECRET` (the value from `.env.local`) **in the editor only**, and run it.
+5. Copy [`supabase/schedule.sql`](../supabase/schedule.sql) to `supabase/schedule.local.sql` (git-ignored), fill in your Vercel URL and the `CRON_SECRET` from `.env.local` **there**, paste it into the SQL Editor and run it. Never fill in `schedule.sql` itself: the repository is public.
 6. On the phone, in the installed app: **Turn on reminders** → allow → **send test**.
 
 Check the schedule is running: `select status_code, content from net._http_response order by created desc limit 5;` should show `200` and `{"users":1,"sent":…}` every 15 minutes.
+
+## 7. Optional: own email sender (Brevo SMTP)
+
+Supabase's built-in email sends only about 2 emails an hour. With your own SMTP sender the limit is yours to set, and you can edit the email templates.
+
+1. **Brevo** (free, 300 emails/day): create an account. Under **Senders, Domains & Dedicated IPs → Senders**, add and verify the address emails will come from.
+2. **Brevo → SMTP & API → SMTP**: note the **SMTP server** (`smtp-relay.brevo.com`), **port** (`587`) and **login** (`…@smtp-brevo.com`), then **Generate a new SMTP key**. The key is shown only once: paste it straight into Supabase (next step), not into any file or chat.
+3. **Supabase → Authentication → Emails → SMTP Settings**: enable custom SMTP. Fill in sender email (the verified address), sender name `Cadence`, host, port 587, username = the Brevo login, password = the SMTP key. Save.
+4. **Supabase → Authentication → Rate Limits**: raise "emails sent per hour" (e.g. 30).
+5. **Supabase → Authentication → Emails → Templates → Magic Link**: add a line such as `<p>Or enter this code in the app: <strong>{{ .Token }}</strong></p>`. The code lets you sign in inside the installed app, where tapping an email link opens Chrome instead.
+
+The first emails may land in spam: mark one "not spam". If the SMTP key leaks, delete it in Brevo and generate a new one.
