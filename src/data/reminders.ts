@@ -1,6 +1,7 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
 import { currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
+import { endOf } from "./appointments";
 import { busyNow, effectiveCapacity } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
 import { breakDue, toDispatchInput, type AppState } from "./state";
@@ -34,6 +35,9 @@ const WINDOW_START_SPAN_MIN = 20;
 const OVERRUN_MIN = [10, 40];
 /** Deadline and waiting-on reminders are sent from this time of day. */
 const DAILY_DIGEST_AT = "12:45";
+/** Appointment reminders: the evening before, and when it's time to leave. */
+const APPOINTMENT_EVE_AT = "19:00";
+const LEAVE_EARLY_MIN = 30;
 /** At most this many per tick: a pile of notifications is ignored. */
 const MAX_PER_TICK = 3;
 
@@ -66,6 +70,45 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
             urgent: i > 0,
           });
         }
+      });
+    }
+  }
+
+  // 1b. Appointments: time to leave (time blindness), and the evening before.
+  const clock = (iso: string) =>
+    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(
+      Date.parse(iso),
+    );
+  const t = Date.parse(instant);
+  for (const a of state.appointments ?? []) {
+    if (a.status !== "planned" || Date.parse(endOf(a)) < t) continue;
+    const doc = state.doctors?.find((d) => d.id === a.doctorId);
+    const who = doc?.name ?? "Appointment";
+    const leave = Date.parse(a.start) - (a.travelMinutes || 15) * 60_000;
+    if (t >= leave - LEAVE_EARLY_MIN * 60_000 && t <= leave + 5 * 60_000) {
+      const open = a.prep.filter((p) => !p.done).map((p) => p.text);
+      add({
+        key: `appt-leave:${a.id}:${a.start}`,
+        title: a.travelMinutes
+          ? `Leave at ${clock(new Date(leave).toISOString())}: ${who}`
+          : `${who} at ${clock(a.start)}`,
+        body: `Appointment at ${clock(a.start)}${doc?.location ? `, ${doc.location}` : ""}.${open.length ? ` Bring/do: ${open.join("; ")}.` : ""}`,
+        urgent: true,
+      });
+    }
+    const local = toLocal(new Date(a.start), tz);
+    if (daysBetween(today, local.date) === 1 && minutes >= parseClock(APPOINTMENT_EVE_AT)) {
+      const prep = a.prep.filter((p) => !p.done).map((p) => p.text);
+      add({
+        key: `appt-eve:${a.id}:${a.start}`,
+        title: `Tomorrow ${clock(a.start)}: ${who}`,
+        body: [
+          a.travelMinutes ? `Leave by ${clock(new Date(leave).toISOString())}.` : "",
+          prep.length ? `Prep: ${prep.join("; ")}.` : "",
+          a.notes ?? "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       });
     }
   }
