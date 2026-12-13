@@ -145,3 +145,20 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **Write only on change**: comparing before writing keeps an hourly job from creating sync conflicts.
 6. **Defaults hide data**: Google marks all-day events "free", so a "drop free events" rule silently dropped all holidays. Checking against a real feed caught it.
 7. **Extending without touching the core**: calendar busy time enters the engine as capacity overrides, so the tested engine didn't change.
+
+---
+
+## 2026-12-13 — Reports
+
+**Built**
+- `src/data/reports.ts`: routine, progress, focus-time and water reports as pure functions; 12 tests.
+- `src/components/Reports.tsx`: the Reports view (Now / Plan / Reports switcher in the header).
+
+**Concepts to learn**
+1. **Derived data vs stored data**: compute reports from the event log instead of storing totals. One source of truth, no migrations, never out of date.
+2. **Missing data is not zero**: "not tracked yet" and "not scheduled" must look different from "missed", or a new user sees a wall of failures.
+3. **Chart form follows the question**: a share per day → columns; done/missed per routine per day → a grid; progress vs where you should be → a bar with a marker; this week vs usual → a bar with a tick.
+4. **Colour has one job per chart**: one series colour for data; reserved status colours (good/warning/critical) always paired with an icon and a word for colour-blind readers; checked with a contrast/colour-vision validator rather than by eye.
+5. **Layering (z-index)**: a reference line drawn under bars vanishes exactly where it matters.
+6. **Alignment as meaning**: the grid's columns line up with the bars so you can read down from a bad day to the routine that was missed. Measured, not eyeballed (≤2 px).
+7. **Accessible charts**: `role="img"` with a summary, each bar a focusable button with a label, a live readout, and a table view.
