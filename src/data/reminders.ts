@@ -1,6 +1,7 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
 import { currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
+import { busyNow, effectiveCapacity } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
@@ -44,6 +45,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
   // Quiet hours: a window that allows nothing (e.g. screens off) sends nothing.
   if (window && window.allowed.length === 0) return [];
 
+  const inEvent = busyNow(state, instant);
   const out: Reminder[] = [];
   const add = (r: Reminder) => {
     if (!alreadySent.has(r.key)) out.push(r);
@@ -88,6 +90,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
     window &&
     (window.preferred.includes("heavy") || window.preferred.includes("medium")) &&
     !state.active &&
+    !inEvent &&
     !breakDue(state, instant)
   ) {
     const sinceStart = (minutes - parseClock(window.start) + 1440) % 1440;
@@ -103,7 +106,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
     }
   }
 
-  // 4. Hydration, silent during a focus block so it doesn't break focus.
+  // 4. Hydration, silent during a focus block or a calendar event.
   const water = waterNudge(state, instant);
   if (water) {
     const t = waterToday(state, instant);
@@ -112,7 +115,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
       key: water.key,
       title: `Water: a glass now (${water.glassMl} ml)?`,
       body: `${t.totalMl} / ${t.targetMl} ml today · ${ago >= 90 ? `${Math.round(ago / 60)} h` : `${ago} min`} since the last one.`,
-      silent: !!state.active,
+      silent: !!state.active || !!inEvent,
       water: { glassMl: water.glassMl },
     });
   }
@@ -143,7 +146,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
         });
       }
     }
-    const slack = computeSlack(state.obligations, state.settings.capacity, today);
+    const slack = computeSlack(state.obligations, effectiveCapacity(state), today);
     const worst = [...slack.values()].sort((a, b) => a.slackHours - b.slackHours)[0];
     if (worst && worst.slackHours < 0) {
       const o = state.obligations.find((x) => x.id === worst.obligationId);

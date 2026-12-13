@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import type { Seed } from "@/domain/types";
+import { busyNow, effectiveCapacity } from "@/data/calendar";
 import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
 import { dispatch, reset, useCadence } from "@/data/store";
 import { companionFor, dispatch as rank } from "@/engine/dispatch";
 import { computeSlack } from "@/engine/slack";
+import { capacityOn } from "@/engine/time";
 import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
+import { CalendarPanel } from "./CalendarPanel";
 import { Hydration } from "./Hydration";
 import { Drawer, NowCard } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
@@ -27,7 +30,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
   }
 
   const result = rank(toDispatchInput(state, clock));
-  const slack = computeSlack(state.obligations, state.settings.capacity, clock.today);
+  const capacity = effectiveCapacity(state);
+  const slack = computeSlack(state.obligations, capacity, clock.today);
   const spare = Math.min(...[...slack.values()].map((s) => s.slackHours));
   const constraints = activeConstraints(state, clock.today);
   const tz = state.settings.timeZone;
@@ -38,6 +42,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
   const activeOb = activeStep && state.obligations.find((o) => o.id === activeStep.obligationId);
 
   const pause = breakDue(state, instant);
+  const inEvent = busyNow(state, instant);
   const start = (stepId: string) => dispatch({ type: "startSession", stepId, instant });
 
   return (
@@ -77,7 +82,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         tracks={state.tracks}
         obligations={state.obligations}
         slack={slack}
-        capacity={state.settings.capacity}
+        capacity={capacity}
         lastTouched={state.lastTouched}
         today={today}
       />
@@ -142,6 +147,17 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               </section>
             ) : result.now ? (
               <>
+                {inEvent && (
+                  <div className="rounded-lg border border-sky-900 bg-sky-950/40 px-3 py-2 text-sm text-sky-200">
+                    In your calendar now: <b>{inEvent.title}</b> until{" "}
+                    {new Intl.DateTimeFormat("en-GB", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      timeZone: tz,
+                    }).format(Date.parse(inEvent.end))}
+                    . The suggestion is for after.
+                  </div>
+                )}
                 <NowCard
                   s={result.now}
                   resources={state.resources}
@@ -162,6 +178,12 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
           </div>
 
           <aside className="flex flex-col gap-3">
+            <CalendarPanel
+              state={state}
+              today={today}
+              instant={instant}
+              effectiveToday={capacityOn(capacity, today)}
+            />
             <Routines
               routines={state.routines}
               done={state.routineLog[today] ?? []}

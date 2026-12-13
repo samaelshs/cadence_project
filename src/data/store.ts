@@ -110,6 +110,11 @@ function scheduleSync(delay: number) {
   timer = setTimeout(runSync, delay);
 }
 
+/** Sync now, e.g. right after the server changed the state. */
+export function syncNow(): Promise<void> {
+  return runSync();
+}
+
 async function runSync() {
   const sb = getSupabase();
   if (!sb || !userId || !local) return;

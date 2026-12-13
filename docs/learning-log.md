@@ -126,3 +126,22 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 6. **Day boundaries that aren't midnight**: shift the clock by the boundary, then take the date.
 7. **`"use client"` modules can't be called from server code**: the server gets a reference stub, not the function. Shared code goes in modules without the directive.
 8. **React: don't `setState` inside an effect** to read the URL; initialise state lazily with `useState(() => …)` and keep the effect for side effects.
+
+---
+
+## 2026-12-13 — Google Calendar sync
+
+**Built**
+- `src/server/ical.ts`: `.ics` → concrete events (repeats, exceptions, time zones), tested on a hand-written feed and checked on a real Google export.
+- `src/data/calendar.ts`: busy share of focus windows, travel padding, `effectiveCapacity`, `busyNow`, `eventsOn`, feed-address check; 12 tests.
+- `0003_calendar.sql`, `src/server/calendar.ts` (fetch, parse, store only on change), `/api/calendar/refresh`, hourly refresh in `/api/tick`.
+- Calendar panel (today's events, capacity effect, feeds, travel setting) and the "in your calendar now" banner.
+
+**Concepts to learn**
+1. **iCalendar (RFC 5545)**: `VEVENT`, `RRULE` (repeats), `EXDATE` (cancelled occurrence), `RECURRENCE-ID` (moved occurrence), `VTIMEZONE`, `TRANSP` (busy/free), all-day `VALUE=DATE` with exclusive end.
+2. **Capability URLs**: a secret address is a password in a URL. Store it like a secret, never in shared state; know how to revoke it.
+3. **SSRF (server-side request forgery)**: never let users make your server fetch arbitrary URLs. Allow-list the host, refuse redirects, cap time and size.
+4. **Interval arithmetic**: union of overlapping spans, intersection with windows; padding before union is what makes back-to-back classes one trip.
+5. **Write only on change**: comparing before writing keeps an hourly job from creating sync conflicts.
+6. **Defaults hide data**: Google marks all-day events "free", so a "drop free events" rule silently dropped all holidays. Checking against a real feed caught it.
+7. **Extending without touching the core**: calendar busy time enters the engine as capacity overrides, so the tested engine didn't change.

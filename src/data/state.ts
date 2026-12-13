@@ -9,6 +9,7 @@ import type {
   Snooze,
   Step,
 } from "@/domain/types";
+import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import {
   logWater,
@@ -49,6 +50,10 @@ export interface AppState extends Seed {
   /** Missing means defaults (src/data/hydration.ts). */
   hydration?: HydrationSettings;
   waterLog?: WaterEntry[];
+  /** Events from the user's calendar feeds, refreshed by the server (ADR 0007). */
+  calendar?: CalendarSnapshot;
+  /** The user's calendar preferences (the snapshot above is server-written). */
+  calendarPrefs?: { travelMinutes?: number };
 }
 
 export interface ActiveSession {
@@ -183,7 +188,7 @@ export function toDispatchInput(
     resources: state.resources,
     snoozes: state.snoozes,
     windows: state.settings.windows,
-    capacity: state.settings.capacity,
+    capacity: effectiveCapacity(state),
     lastTouched: state.lastTouched,
     constraints: activeConstraints(state, now.today),
   };
@@ -386,7 +391,9 @@ export type Action =
   | { type: "deleteStep"; id: string }
   | { type: "logWater"; entry: WaterEntry }
   | { type: "removeWater"; id: string }
-  | { type: "setHydration"; settings: HydrationSettings };
+  | { type: "setHydration"; settings: HydrationSettings }
+  | { type: "setCalendar"; calendar: CalendarSnapshot | null }
+  | { type: "setTravelMinutes"; minutes: number };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -424,5 +431,9 @@ export function reduce(state: AppState, a: Action): AppState {
       return removeWater(state, a.id);
     case "setHydration":
       return setHydration(state, a.settings);
+    case "setCalendar":
+      return setCalendar(state, a.calendar);
+    case "setTravelMinutes":
+      return setTravelMinutes(state, a.minutes);
   }
 }
