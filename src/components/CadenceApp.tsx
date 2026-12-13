@@ -15,6 +15,7 @@ import { Hydration } from "./Hydration";
 import { Drawer, NowCard } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
+import { Reports } from "./Reports";
 import { TrackRail } from "./TrackRail";
 import { useClock } from "./useClock";
 
@@ -24,7 +25,7 @@ const fmtHM = (minutes: number) =>
 export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource }) {
   const state = useCadence(seed, source);
   const clock = useClock(state?.settings.timeZone);
-  const [planning, setPlanning] = useState(false);
+  const [view, setView] = useState<"now" | "plan" | "reports">("now");
   if (!state || !clock) {
     return <main className="p-6 text-zinc-500">Loading…</main>;
   }
@@ -50,13 +51,22 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold tracking-tight">Cadence</h1>
         <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
-          <button
-            onClick={() => setPlanning(!planning)}
-            aria-pressed={planning}
-            className="rounded-lg border border-zinc-700 px-3 py-1 text-zinc-200 hover:bg-zinc-800"
-          >
-            {planning ? "Now" : "Plan"}
-          </button>
+          <nav className="flex gap-1" aria-label="Views">
+            {(["now", "plan", "reports"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className={`rounded-lg border px-3 py-1 capitalize ${
+                  view === v
+                    ? "border-zinc-500 bg-zinc-800 text-zinc-100"
+                    : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                }`}
+              >
+                {v}
+              </button>
+            ))}
+          </nav>
           <span>
             {fmtHM(clock.minutes)} · <b className="text-zinc-200">{result.window?.label ?? "no window"}</b>
           </span>
@@ -107,8 +117,10 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         </div>
       )}
 
-      {planning ? (
-        <Planner state={state} today={today} onClose={() => setPlanning(false)} />
+      {view === "plan" ? (
+        <Planner state={state} today={today} onClose={() => setView("now")} />
+      ) : view === "reports" ? (
+        <Reports state={state} today={today} instant={instant} onClose={() => setView("now")} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
           <div className="flex flex-col gap-3">

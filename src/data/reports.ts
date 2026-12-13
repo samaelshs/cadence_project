@@ -1,0 +1,277 @@
+import type { DeadlineKind, ISODate, ISODateTime } from "@/domain/types";
+import { computePace } from "@/engine/pacing";
+import { computeSlack, drivingDeadline } from "@/engine/slack";
+import { addDays, daysBetween, toLocal, weekday } from "@/engine/time";
+import { effectiveCapacity } from "./calendar";
+import { hydrationOf, waterDay } from "./hydration";
+import type { AppState } from "./state";
+
+/**
+ * Reports (ADR 0008). Pure: state + today in, numbers out. Days before
+ * tracking started (the first logged activity) are never counted as missed.
+ */
+
+const range = (from: ISODate, to: ISODate) => {
+  const out: ISODate[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+};
+
+/** The first day anything was logged: routines, sessions or water. */
+export function trackingStart(state: AppState, today: ISODate): ISODate {
+  const tz = state.settings.timeZone;
+  const h = hydrationOf(state);
+  const dates = [
+    ...Object.keys(state.routineLog).filter((d) => state.routineLog[d].length > 0),
+    ...state.sessions.map((s) => toLocal(new Date(s.startedAt), tz).date),
+    ...(state.waterLog ?? []).map((w) => waterDay(w.at, tz, h.dayStartsAt).day),
+  ];
+  return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : today;
+}
+
+// ---------------------------------------------------------------- routines
+
+export interface RoutineDay {
+  date: ISODate;
+  /** null: before tracking started or nothing expected. */
+  pct: number | null;
+  done: number;
+  expected: number;
+  /** Today: still in progress. */
+  partial: boolean;
+}
+
+export interface RoutineRow {
+  id: string;
+  title: string;
+  /** Per day: done, missed, or not expected / not tracked yet. */
+  cells: { date: ISODate; state: "done" | "missed" | "open" | "none" }[];
+  last7: { done: number; expected: number };
+  /** Expected days in a row, up to yesterday, without it. */
+  missStreak: number;
+  alert?: string;
+}
+
+const expectedOn = (state: AppState, date: ISODate) =>
+  state.routines.filter((r) => !r.days || r.days.includes(weekday(date)));
+
+export function routineReport(state: AppState, today: ISODate, days = 14) {
+  const start = trackingStart(state, today);
+  const dates = range(addDays(today, -(days - 1)), today);
+  const tracked = (d: ISODate) => d >= start;
+
+  const daily: RoutineDay[] = dates.map((date) => {
+    const expected = tracked(date) ? expectedOn(state, date) : [];
+    const done = expected.filter((r) => (state.routineLog[date] ?? []).includes(r.id)).length;
+    return {
+      date,
+      pct: expected.length ? done / expected.length : null,
+      done,
+      expected: expected.length,
+      partial: date === today,
+    };
+  });
+
+  const rows: RoutineRow[] = [...state.routines]
+    .sort((a, b) => a.order - b.order)
+    .map((r) => {
+      const isExpected = (d: ISODate) => tracked(d) && (!r.days || r.days.includes(weekday(d)));
+      const isDone = (d: ISODate) => (state.routineLog[d] ?? []).includes(r.id);
+      const cells = dates.map((date) => ({
+        date,
+        state: !isExpected(date)
+          ? ("none" as const)
+          : isDone(date)
+            ? ("done" as const)
+            : date === today
+              ? ("open" as const)
+              : ("missed" as const),
+      }));
+      const week = range(addDays(today, -7), addDays(today, -1)).filter(isExpected);
+      const last7 = { done: week.filter(isDone).length, expected: week.length };
+      // Expected days without it, walking back from yesterday (days it isn't
+      // scheduled are skipped, not counted).
+      let missStreak = 0;
+      for (let d = addDays(today, -1); d >= start; d = addDays(d, -1)) {
+        if (!isExpected(d)) continue;
+        if (isDone(d)) break;
+        missStreak++;
+      }
+      const missed = last7.expected - last7.done;
+      const alert =
+        missStreak >= 2
+          ? `missed ${missStreak} days in a row`
+          : last7.expected >= 3 && missed >= 3
+            ? `missed ${missed} of the last ${last7.expected} days`
+            : undefined;
+      return { id: r.id, title: r.title, cells, last7, missStreak, alert };
+    });
+
+  const complete = daily.filter((d) => !d.partial && d.pct !== null);
+  const avg = (xs: RoutineDay[]) => (xs.length ? xs.reduce((s, d) => s + (d.pct ?? 0), 0) / xs.length : null);
+  return {
+    daily,
+    rows,
+    /** Average of completed tracked days, this week (last 7) and the 7 before. */
+    last7Pct: avg(complete.slice(-7)),
+    prev7Pct: avg(complete.slice(-14, -7)),
+    trackingSince: start,
+  };
+}
+
+// ---------------------------------------------------------------- time per track
+
+export function timeReport(state: AppState, today: ISODate) {
+  const tz = state.settings.timeZone;
+  const start = trackingStart(state, today);
+  const weekFrom = addDays(today, -6);
+  const prevFrom = addDays(today, -34);
+  const prevTo = addDays(today, -7);
+  // Tracked days in the 4 weeks before this one (fewer if tracking is newer).
+  const prevDays = start > prevTo ? 0 : daysBetween(start > prevFrom ? start : prevFrom, prevTo) + 1;
+
+  const per = new Map<string, { week: number; prev: number; sessions: number }>();
+  for (const s of state.sessions) {
+    const d = toLocal(new Date(s.startedAt), tz).date;
+    const p = per.get(s.trackId) ?? { week: 0, prev: 0, sessions: 0 };
+    if (d >= weekFrom && d <= today) {
+      p.week += s.minutes;
+      p.sessions++;
+    } else if (d >= prevFrom && d <= prevTo) p.prev += s.minutes;
+    per.set(s.trackId, p);
+  }
+
+  const tracks = [...state.tracks]
+    .filter((t) => !t.archived)
+    .sort((a, b) => a.position - b.position)
+    .map((t) => {
+      const p = per.get(t.id) ?? { week: 0, prev: 0, sessions: 0 };
+      return {
+        trackId: t.id,
+        name: t.name,
+        weekMinutes: p.week,
+        sessions: p.sessions,
+        /** Minutes per week over up to 4 earlier weeks; null with less than a week of history. */
+        avgWeekMinutes: prevDays >= 7 ? Math.round((p.prev / prevDays) * 7) : null,
+      };
+    });
+  return { tracks, totalWeekMinutes: tracks.reduce((s, t) => s + t.weekMinutes, 0) };
+}
+
+// ---------------------------------------------------------------- water
+
+export function waterReport(state: AppState, instant: ISODateTime, days = 14) {
+  const h = hydrationOf(state);
+  const tz = state.settings.timeZone;
+  const now = waterDay(instant, tz, h.dayStartsAt).day;
+  const start = trackingStart(state, now);
+  const totals = new Map<ISODate, number>();
+  let drank = 0;
+  let skipped = 0;
+  const weekFrom = addDays(now, -6);
+  for (const e of state.waterLog ?? []) {
+    const d = waterDay(e.at, tz, h.dayStartsAt).day;
+    totals.set(d, (totals.get(d) ?? 0) + e.ml);
+    if (e.reminderKey && d >= weekFrom) {
+      if (e.ml > 0) drank++;
+      else skipped++;
+    }
+  }
+  const daily = range(addDays(now, -(days - 1)), now).map((date) => ({
+    date,
+    ml: date >= start ? (totals.get(date) ?? 0) : null,
+    partial: date === now,
+  }));
+  const complete = daily.filter((d) => !d.partial && d.ml !== null).slice(-7);
+  return {
+    daily,
+    targetMl: h.targetMl,
+    avg7Ml: complete.length
+      ? Math.round(complete.reduce((s, d) => s + (d.ml ?? 0), 0) / complete.length)
+      : null,
+    daysOnTarget: complete.filter((d) => (d.ml ?? 0) >= h.targetMl).length,
+    completeDays: complete.length,
+    nudges: { drank, skipped },
+  };
+}
+
+// ---------------------------------------------------------------- academic
+
+export type ProgressStatus = "done" | "at-risk" | "behind" | "on-track" | "paused";
+
+export interface AcademicFilter {
+  /** "all", a semester such as "2026-fall", or "none" for tracks without one. */
+  semester: string;
+  /** Only driving deadlines within this many days; null = any. */
+  withinDays: number | null;
+  /** Include done and dropped obligations. */
+  showClosed: boolean;
+}
+
+export interface ProgressRow {
+  id: string;
+  title: string;
+  track: string;
+  semester?: string;
+  doneHours: number;
+  estimateHours: number;
+  fraction: number;
+  /** Where the pace line says it should be by now, 0..1. */
+  expectedFraction: number;
+  behindHours: number;
+  deadline?: { kind: DeadlineKind; date: ISODate; label?: string; daysLeft: number };
+  slackHours?: number;
+  status: ProgressStatus;
+}
+
+export function semesters(state: AppState): string[] {
+  return [...new Set(state.tracks.map((t) => t.semester).filter((s): s is string => !!s))].sort();
+}
+
+export function academicReport(state: AppState, today: ISODate, f: AcademicFilter): ProgressRow[] {
+  const capacity = effectiveCapacity(state);
+  const slack = computeSlack(state.obligations, capacity, today);
+  const tracks = new Map(state.tracks.map((t) => [t.id, t]));
+
+  return state.obligations
+    .filter((o) => f.showClosed || o.status === "active" || o.status === "paused")
+    .filter((o) => {
+      const sem = tracks.get(o.trackId)?.semester;
+      return f.semester === "all" || (f.semester === "none" ? !sem : sem === f.semester);
+    })
+    .map((o): ProgressRow => {
+      const t = tracks.get(o.trackId);
+      const d = drivingDeadline(o);
+      const pace = computePace(o, capacity, today);
+      const s = slack.get(o.id);
+      const fraction = o.estimateHours > 0 ? Math.min(1, o.doneHours / o.estimateHours) : 0;
+      const behind = Math.max(0, pace?.behindHours ?? 0);
+      const status: ProgressStatus =
+        o.status === "paused"
+          ? "paused"
+          : o.status === "done" || o.status === "dropped" || fraction >= 1
+            ? "done"
+            : s && s.slackHours < 0
+              ? "at-risk"
+              : behind >= Math.max(1, 0.1 * o.estimateHours)
+                ? "behind"
+                : "on-track";
+      return {
+        id: o.id,
+        title: o.title,
+        track: t?.name ?? o.trackId,
+        semester: t?.semester,
+        doneHours: o.doneHours,
+        estimateHours: o.estimateHours,
+        fraction,
+        expectedFraction:
+          pace && o.estimateHours > 0 ? Math.min(1, pace.expectedDoneHours / o.estimateHours) : 0,
+        behindHours: Math.round(behind * 10) / 10,
+        deadline: d && { ...d, daysLeft: daysBetween(today, d.date) },
+        slackHours: s ? Math.round(s.slackHours * 10) / 10 : undefined,
+        status,
+      };
+    })
+    .filter((r) => f.withinDays === null || (r.deadline && r.deadline.daysLeft <= f.withinDays))
+    .sort((a, b) => (a.deadline?.date ?? "9999").localeCompare(b.deadline?.date ?? "9999"));
+}
