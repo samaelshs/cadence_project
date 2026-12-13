@@ -3,7 +3,8 @@ import example from "../../seed/example.json";
 import type { Seed } from "@/domain/types";
 import { localToISO } from "./appointments";
 import { captureContext, toProposals } from "./capture";
-import { parseCaptureAnswer, type Change } from "./capture-schema";
+import { parseCaptureAnswer, parseHistory, type Change } from "./capture-schema";
+import { captureMessages } from "@/server/capture";
 import { initState, reduce, type AppState } from "./state";
 
 const seed = example as Seed;
@@ -170,5 +171,31 @@ describe("reading Claude's answer", () => {
   it("returns null when there's no JSON", () => {
     expect(parseCaptureAnswer("I couldn't do that")).toBeNull();
     expect(parseCaptureAnswer("{not json}")).toBeNull();
+  });
+});
+
+describe("capture threads", () => {
+  it("checks the thread from the browser: last 4 turns, known changes only", () => {
+    const turn = (i: number) => ({
+      note: `n${i}`,
+      reply: `r${i}`,
+      changes: [{ kind: "log_water", ml: 250 }, { kind: "nope" }],
+    });
+    const h = parseHistory([turn(1), turn(2), turn(3), turn(4), turn(5), "junk"]);
+    expect(h.map((t) => t.note)).toEqual(["n3", "n4", "n5"]);
+    expect(h[0].changes).toEqual([{ kind: "log_water", ml: 250 }]);
+    expect(parseHistory("nope")).toEqual([]);
+  });
+
+  it("sends earlier notes and answers first, and the state only with the newest note", () => {
+    const m = captureMessages(
+      [{ note: "move the nutritionist", reply: "To when?", changes: [] }],
+      "STATE",
+      "Friday 12:00",
+    );
+    expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
+    expect(m[0].content).toBe("<note>\nmove the nutritionist\n</note>");
+    expect(JSON.parse(m[1].content as string)).toEqual({ reply: "To when?", changes: [] });
+    expect(m[2].content).toBe("<state>\nSTATE\n</state>\n\n<note>\nFriday 12:00\n</note>");
   });
 });

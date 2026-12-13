@@ -114,3 +114,28 @@ export function parseCaptureAnswer(text: string): (CaptureResult & { dropped: nu
     dropped: items.length - ok.length,
   };
 }
+
+/** One earlier exchange in a capture thread: the note, and Claude's answer to it. */
+export interface CaptureTurn {
+  note: string;
+  reply: string;
+  changes: Change[];
+}
+
+export const MAX_TURNS = 4;
+
+/** Check a thread sent by the browser: at most MAX_TURNS, short texts, known change kinds. */
+export function parseHistory(raw: unknown): CaptureTurn[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-MAX_TURNS).flatMap((t) => {
+    if (!t || typeof t !== "object") return [];
+    const { note, reply, changes } = t as Record<string, unknown>;
+    if (typeof note !== "string" || typeof reply !== "string" || note.length > 2000 || reply.length > 2000)
+      return [];
+    const ok = (Array.isArray(changes) ? changes : []).slice(0, 20).flatMap((c) => {
+      const r = ChangeSchema.safeParse(c);
+      return r.success ? [r.data] : [];
+    });
+    return [{ note, reply, changes: ok }];
+  });
+}
