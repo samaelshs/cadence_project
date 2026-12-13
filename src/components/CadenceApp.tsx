@@ -18,6 +18,7 @@ import { Planner } from "./Planner";
 import { Reports } from "./Reports";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
+import { TodosPanel } from "./TodosPanel";
 import { TrackRail } from "./TrackRail";
 import { useClock } from "./useClock";
 
@@ -204,6 +205,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               instant={instant}
               effectiveToday={capacityOn(capacity, today)}
             />
+            <TodosPanel state={state} today={today} />
             <AppointmentsPanel state={state} instant={instant} onOpen={() => setView("appointments")} />
             <Routines
               routines={state.routines}

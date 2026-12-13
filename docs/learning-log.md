@@ -195,3 +195,17 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **Keys stay on the server**: the browser sends its Supabase token; the server checks it, then calls Anthropic with its own key.
 6. **Cost control in layers**: allow-list (who), app cap (how much per month), provider limit (backstop), and a visible meter.
 7. **Tokens and pricing**: cost = input tokens × input price + output tokens × output price; reasoning counts as output. Small context = small bill.
+
+---
+
+## 2026-12-13 — Dated to-dos and capture follow-ups
+
+**Built**
+- `src/data/todos.ts`, `TodosPanel.tsx`: dated to-dos with reminders; 5 tests.
+- Capture: `add_todo`, booking a doctor added in the same note, short threads for follow-up answers, one automatic retry.
+
+**Concepts to learn**
+1. **Model the thing, not the workaround**: when an AI keeps forcing input into the wrong shape, the data model is missing a concept.
+2. **Stateless APIs and conversation**: each API call knows only what you send. A follow-up needs the earlier turns sent again.
+3. **Batching notifications** (digest): one message for many items respects attention better than many messages.
+4. **Dependencies between proposals**: validate in order against the state as it would be after the earlier ones; re-check only what the user actually picked.

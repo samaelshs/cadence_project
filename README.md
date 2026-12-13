@@ -19,6 +19,7 @@ Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual la
 - **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
 - **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
 - **Push reminders** — every 15 minutes the server runs the same rules on the synced state: unticked medication routine, focus-window start with the first action, a block running over (hyperfocus guard), chase dates, hard deadlines. Few, specific, never during quiet hours ([ADR 0004](docs/decisions/0004-reminders.md)).
+- **Dated to-dos** — one-off things for a day ("call the nutritionist Monday"): on the Now screen with overdue ones highlighted, a push at their time, or one digest when your first focus window starts ([ADR 0011](docs/decisions/0011-todos.md)).
 - **Quick capture** — "Tell Cadence…": type or dictate a note ("Karipidou moved me to Thursday 18:00, bring the food diary", "DS project due Jan 20, ~10 h"), Claude Haiku 5.5 proposes changes, you tick and apply; nothing changes without your confirmation. Also answers "what now, and why?". Allow-listed accounts only, with a monthly spending cap ([ADR 0010](docs/decisions/0010-quick-capture.md)).
 - **Appointments** — saved doctor profiles (length, travel, standing prep); check the dates a doctor offers against your calendar, energy windows, plan capacity, nearby deadlines and timed routines, and compare several side by side; book with one tap into Google Calendar (pre-filled link, no Google login); a reminder the evening before and a "leave now" nudge timed from travel; prep checklist and notes; "how did it go?" afterwards with a shortcut to book the next one ([ADR 0009](docs/decisions/0009-appointments.md)).
 - **Reports** — routines over 14 days (daily % chart, per-routine grid, skip alerts such as "missed 3 days in a row"), progress per obligation against its pace line with semester and deadline filters, focus time per track against your usual week, water per day against the target ([ADR 0008](docs/decisions/0008-reports.md)).
@@ -75,7 +76,7 @@ The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/e
 
 - **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅, push reminders ✅, add/edit tasks in the app ✅
 - **v0.2** — hydration nudges + water log ✅, Google Calendar sync (read-only) ✅, reports ✅ (academic filters, routine grid, skip alerts)
-- **v0.3** — doctor appointments ✅, quick capture with Claude Haiku ✅, Claude connector (MCP) later, then launch sequences (files, Spotify, timed blocks) and exit breadcrumbs
+- **v0.3** — doctor appointments ✅, quick capture with Claude Haiku ✅, dated to-dos ✅, Claude connector (MCP) later, then launch sequences (files, Spotify, timed blocks) and exit breadcrumbs
 - **v0.4** — Alexa announcements, Android hyperfocus guard
 
 ## Privacy

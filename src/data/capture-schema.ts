@@ -60,6 +60,14 @@ export const ChangeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("cancel_appointment"), appointmentId: z.string() }),
   z.object({ kind: z.literal("add_appointment_prep"), appointmentId: z.string(), items: list }),
   z.object({ kind: z.literal("add_appointment_note"), appointmentId: z.string(), note: z.string() }),
+  z.object({
+    kind: z.literal("add_todo"),
+    title: z.string(),
+    date,
+    time: opt(z.string()),
+    notes: opt(z.string()),
+    appointmentId: opt(z.string()),
+  }),
 ]);
 
 export type Change = z.infer<typeof ChangeSchema>;
@@ -80,11 +88,12 @@ Change is one of (dates "YYYY-MM-DD", times "HH:MM" 24 h, local; "?" = may be nu
 {"kind":"add_deadline","obligationId":string,"date":date,"deadlineKind":"official"|"hard"|"soft"|"personal","label":string?}
 {"kind":"log_water","ml":number}
 {"kind":"add_doctor","name":string,"role":string?,"durationMinutes":number?,"travelMinutes":number?,"prep":string[]}
-{"kind":"book_appointment","doctorId":string,"date":date,"time":time,"durationMinutes":number?,"prep":string[] (extra prep beyond the doctor's standing prep),"notes":string?}
+{"kind":"book_appointment","doctorId":string (an existing id, or the exact name of a doctor proposed with add_doctor earlier in the same answer),"date":date,"time":time,"durationMinutes":number?,"prep":string[] (extra prep beyond the doctor's standing prep),"notes":string?}
 {"kind":"move_appointment","appointmentId":string,"date":date,"time":time}
 {"kind":"cancel_appointment","appointmentId":string}
 {"kind":"add_appointment_prep","appointmentId":string,"items":string[]}
-{"kind":"add_appointment_note","appointmentId":string,"note":string}`;
+{"kind":"add_appointment_note","appointmentId":string,"note":string}
+{"kind":"add_todo","title":string,"date":date,"time":time?,"notes":string?,"appointmentId":string? (when it's about an appointment)}`;
 
 /**
  * Read Claude's answer: the JSON object (tolerating code fences or text
