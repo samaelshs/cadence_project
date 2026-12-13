@@ -7,8 +7,10 @@ const time = (iso?: string) =>
   iso ? new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(Date.parse(iso)) : "";
 
 /**
- * Sign-in and sync status. Sign-in uses a one-time code from email rather
- * than a link, because links open in the browser, not the installed app.
+ * Sign-in and sync status. Sign-in is by email: tap the link in the email
+ * (on Android, Chrome and the installed app share storage, so signing in
+ * through the link in Chrome also signs in the app). If the email template
+ * includes a one-time code (needs custom SMTP), it can be typed instead.
  */
 export function AccountBar() {
   const status = useSyncStatus();
@@ -97,22 +99,24 @@ export function AccountBar() {
             className="min-w-56 flex-1 rounded bg-zinc-800 px-2 py-1.5"
           />
           <button disabled={busy} className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
-            Email me a code
+            Email me a sign-in link
           </button>
         </>
       ) : (
         <>
-          <span className="text-zinc-400">Code sent to {email}.</span>
+          <span className="w-full text-zinc-300">
+            Email sent to {email}. Open the link on <b>this device</b>. This page signs in by itself.
+          </span>
           <input
             inputMode="numeric"
             autoComplete="one-time-code"
-            placeholder="code"
+            placeholder="or code, if shown"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            className="w-32 rounded bg-zinc-800 px-2 py-1.5 font-mono tracking-widest"
+            className="w-40 rounded bg-zinc-800 px-2 py-1.5 font-mono"
           />
           <button disabled={busy} className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
-            Sign in
+            Use code
           </button>
           <button type="button" onClick={() => setSent(false)} className="text-zinc-500 underline">
             change email

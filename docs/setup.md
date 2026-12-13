@@ -6,7 +6,8 @@ About 20 minutes, once. Nothing here needs a credit card.
 
 1. [supabase.com/dashboard](https://supabase.com/dashboard) → **New project**. Name: `cadence`. Region: **Central EU (Frankfurt)**. Save the database password in your password manager (the app doesn't need it).
 2. **SQL Editor** → New query → paste the whole of [`supabase/migrations/0001_app_state.sql`](../supabase/migrations/0001_app_state.sql) → **Run**. Expect "Success. No rows returned".
-3. **Authentication → Emails → Templates → Magic Link**: add the one-time code to the message body, e.g. a line `Your Cadence code: {{ .Token }}` above the link. (The installed app signs in with this code; links open in the browser instead.)
+3. No email setup needed. Supabase's built-in email sends the sign-in **link**, but only to members of your Supabase organization and only a few emails per hour. So sign in to Cadence with **the same email address as your Supabase account** (for a GitHub sign-up: your GitHub primary email, shown under Account → Preferences).
+   *Optional, later:* with custom SMTP (e.g. Brevo's free tier or a Gmail app password, under Project Settings → Authentication → SMTP) you can edit the templates and add `{{ .Token }}` so the email also carries a typeable code.
 4. **Project Settings → API keys**: copy the **Project URL** and the **Publishable key** (`sb_publishable_…`). Never use the `secret` / `service_role` key in the app.
 
 ## 2. Local `.env.local`
@@ -22,7 +23,9 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
 
 ## 3. First sign-in: on the laptop
 
-Sign in **on the laptop first**: that's where `seed/personal.json` lives, so your real data is uploaded to your account. (A device showing example data never uploads it.)
+First, in Supabase, **Authentication → URL Configuration → Redirect URLs**: add `http://localhost:3000/**` (and `http://localhost:3001/**` if your dev server uses that port). Without it, the email link sends you to the Site URL instead of back to the laptop, and sign-in can't complete there.
+
+Then sign in **on the laptop first**: that's where `seed/personal.json` lives, so your real data is uploaded to your account. (A device showing example data never uploads it.)
 
 Then, in Supabase, **Authentication → Sign In / Providers → "Allow new users to sign up": off**. Your account keeps working; nobody else can create one on your deployment.
 
@@ -31,8 +34,12 @@ Then, in Supabase, **Authentication → Sign In / Providers → "Allow new users
 1. [vercel.com/new](https://vercel.com/new) → import `cadence_project` from GitHub.
 2. **Environment Variables**: add the same two `NEXT_PUBLIC_…` values.
 3. Deploy. Production deploys from `main`; other branches get preview URLs.
-4. In Supabase, **Authentication → URL Configuration**: set **Site URL** to the Vercel URL and add it plus `http://localhost:3000` under Redirect URLs.
+4. In Supabase, **Authentication → URL Configuration**: set **Site URL** to the Vercel URL and add `https://<your-app>.vercel.app/**` under Redirect URLs.
 
 ## 5. Phone (Android, Chrome)
 
-Open the Vercel URL → menu ⋮ → **Install app** (or "Add to home screen"). Open Cadence from the home screen, sign in with the emailed code. Your data downloads from the account.
+1. Open the Vercel URL in Chrome → menu ⋮ → **Install app** (or "Add to home screen").
+2. In the app, tap "Sign in", enter your email, then open the email **on the phone** and tap the link. It opens in the installed app or in Chrome; either way works, because on Android the installed app shares Chrome's storage.
+3. Your data downloads from the account.
+
+Request the link and open it on the same device: the link only completes a sign-in started on that device (PKCE flow).

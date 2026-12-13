@@ -166,6 +166,10 @@ function start() {
     userId = id;
     setStatus({ mode: id ? "signed-in" : "signed-out", email: session?.user.email });
     if (id && changed) scheduleSync(0);
+    // After arriving from the email link, drop "?code=…" from the address bar.
+    if (id && new URL(window.location.href).searchParams.has("code")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   });
 
   document.addEventListener("visibilitychange", () => {
