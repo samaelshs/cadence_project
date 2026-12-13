@@ -1,2 +1,75 @@
-# cadence_project
-A custom progress-tracking system built to manage parallel academic tracks, thesis milestones, and daily life routines around medication and focus curves.
+# Cadence
+
+A personal task **dispatcher**: instead of showing a long list and leaving the choosing to you, it answers one question — *what is the next concrete action right now?* — given deadlines, progress, energy level and time of day.
+
+Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual layout, tiny first actions to beat initiation friction, and explicit pacing so distant deadlines don't vanish until they're a crisis.
+
+> **Status:** v0.1 in progress. Engine, main screen, offline-first sync across devices and installable PWA are built. Push notifications come next. See the [roadmap](#roadmap).
+
+## What it does
+
+- **Now card** — one suggested step, its *first physical action*, and the reasons it was picked. A drawer holds 4 varied backups.
+- **Typed deadlines** — `official`, `hard`, `soft`, `personal`. The earliest one drives pacing.
+- **Slack, not due dates** — "6 days of slack" instead of "due in 4 weeks". Computed earliest-deadline-first over *all* obligations sharing one pool of capacity.
+- **Pace lines and sibling groups** — parallel workstreams (e.g. four study guides) are paced against capacity and against each other, so none quietly falls behind.
+- **Energy windows** — the day is split into windows (pre-activation, peak, dip, …) that allow or prefer certain load classes. Heavy work is never suggested before medication takes effect.
+- **"Can't now"** — say why (resource down, low energy, short on time, not this one) and the suggestions change for that reason.
+- **Wait-time companions** — a step with idle time (e.g. a 40-minute `terraform apply`) gets a short task suggested for the gap.
+- **Filler pool** — no-deadline micro chores, kept out of the ranking, offered only when there's a gap.
+- **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
+- **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
+- **Offline-first sync** — works without a connection; changes from the laptop and phone merge by replaying actions ([ADR 0003](docs/decisions/0003-sync.md)). Installable on Android as an app.
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| App | Next.js 16 + React 19 + TypeScript, installable as a PWA |
+| Styling | Tailwind CSS 4 |
+| Data | Supabase (Postgres + auth + row-level security) |
+| Hosting | Vercel |
+| Push | Web Push + [ntfy](https://ntfy.sh) |
+| Tests | Vitest |
+
+Why these: [docs/decisions/0001-architecture.md](docs/decisions/0001-architecture.md).
+
+## Project layout
+
+```
+src/domain/      domain types — the shape of everything
+src/engine/      pure prioritization engine (no I/O): time, slack, pacing, dispatch
+src/data/        app state, actions + reducer (pure), sync engine, device storage, Supabase adapter
+src/components/  UI: Now card, drawer, active session, track rail, panels
+supabase/        database migration (one state document per user, row-level security)
+scripts/         icon generator
+docs/            decisions (ADRs), domain model, learning log
+seed/            example seed data (personal seed files are git-ignored)
+```
+
+## Running it
+
+```bash
+npm install
+npm test          # engine tests
+npm run dev       # app at http://localhost:3000
+```
+
+The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/example.json`. Without Supabase keys it runs local-only. To sync across devices and deploy, follow [docs/setup.md](docs/setup.md).
+
+## Documentation
+
+- [Domain model](docs/domain-model.md) — entities and why each exists
+- [Setup](docs/setup.md) — Supabase, Vercel, installing on the phone
+- [Decisions](docs/decisions/) — architecture decision records
+- [Learning log](docs/learning-log.md) — what was built, and the concepts behind it
+
+## Roadmap
+
+- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅ · next: push reminders, add/edit tasks in the app
+- **v0.2** — Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
+- **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
+- **v0.4** — Alexa announcements, Android hyperfocus guard
+
+## Privacy
+
+This repository is public; personal data is not. Real tasks, health appointments and schedules live only on the user's devices and in their own database row, protected by row-level security. Personal seed files (`/seed/personal*`) and `.env.local` are git-ignored, and a device showing example data never uploads it to an account.
