@@ -188,7 +188,7 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 - `src/components/CaptureBox.tsx`: the "Tell Cadence…" box with dictation and the confirm list.
 
 **Concepts to learn**
-1. **Structured outputs**: instead of parsing free text, give the model a JSON schema (written with zod) and get back data that matches it. A discriminated union (`kind`) lets one list hold different change types.
+1. **Structured data from a model**: ask for JSON in a described format and validate it with a schema (zod). A discriminated union (`kind`) lets one list hold different change types. The API's "structured outputs" can enforce a schema while generating, but complex schemas hit a size limit ("compiled grammar is too large"), so here the check happens after, in our code.
 2. **Never trust model output**: the schema guarantees shape, not truth. Ids, dates and ranges are checked again in code, by the same validators the forms use.
 3. **Human in the loop**: proposals, not actions. A wrong guess costs a tap instead of a silent change to the plan.
 4. **Prompt injection**: text from outside (calendar titles) ends up in the prompt. Mark it as data, and rely on confirmation, not on the model resisting.

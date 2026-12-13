@@ -3,7 +3,7 @@ import example from "../../seed/example.json";
 import type { Seed } from "@/domain/types";
 import { localToISO } from "./appointments";
 import { captureContext, toProposals } from "./capture";
-import { CaptureResultSchema, type Change } from "./capture-schema";
+import { parseCaptureAnswer, type Change } from "./capture-schema";
 import { initState, reduce, type AppState } from "./state";
 
 const seed = example as Seed;
@@ -142,11 +142,33 @@ describe("proposals", () => {
   });
 });
 
-describe("schema", () => {
-  it("accepts a reply with no changes and rejects unknown kinds", () => {
-    expect(CaptureResultSchema.safeParse({ reply: "Ok", changes: [] }).success).toBe(true);
-    expect(
-      CaptureResultSchema.safeParse({ reply: "Ok", changes: [{ kind: "delete_everything" }] }).success,
-    ).toBe(false);
+describe("reading Claude's answer", () => {
+  it("takes the JSON object, even inside code fences or text", () => {
+    const r = parseCaptureAnswer(
+      'Sure!\n```json\n{"reply":"Logged.","changes":[{"kind":"log_water","ml":500}]}\n```',
+    );
+    expect(r).toEqual({ reply: "Logged.", changes: [{ kind: "log_water", ml: 500 }], dropped: 0 });
+  });
+
+  it("keeps good changes, drops unknown or malformed ones, and accepts missing optional fields", () => {
+    const r = parseCaptureAnswer(
+      JSON.stringify({
+        reply: "Ok",
+        changes: [
+          { kind: "delete_everything" },
+          { kind: "log_water" },
+          { kind: "book_appointment", doctorId: "d1", date: "2026-12-17", time: "18:00" },
+        ],
+      }),
+    );
+    expect(r?.dropped).toBe(2);
+    expect(r?.changes).toEqual([
+      { kind: "book_appointment", doctorId: "d1", date: "2026-12-17", time: "18:00", prep: [] },
+    ]);
+  });
+
+  it("returns null when there's no JSON", () => {
+    expect(parseCaptureAnswer("I couldn't do that")).toBeNull();
+    expect(parseCaptureAnswer("{not json}")).toBeNull();
   });
 });
