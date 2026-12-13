@@ -7,6 +7,7 @@ import {
   monthSpend,
   runCapture,
 } from "@/server/capture";
+import { parseHistory } from "@/data/capture-schema";
 import { adminClient } from "@/server/push";
 
 export const maxDuration = 60;
@@ -34,7 +35,13 @@ export async function POST(request: Request) {
     return Response.json({ error: `Write something (up to ${MAX_TEXT} characters).` }, { status: 400 });
 
   try {
-    const { result, usage } = await runCapture(who.sb, who.user.id, text, context);
+    const { result, usage } = await runCapture(
+      who.sb,
+      who.user.id,
+      text,
+      context,
+      parseHistory(body?.history),
+    );
     return Response.json({ ...result, usage });
   } catch (e) {
     if (e instanceof CaptureError) return Response.json({ error: e.message }, { status: e.status });

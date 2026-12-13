@@ -1,6 +1,6 @@
 "use client";
 
-import type { CaptureResult } from "./capture-schema";
+import type { CaptureResult, CaptureTurn } from "./capture-schema";
 import { getSupabase } from "./supabase";
 
 export interface CaptureUsage {
@@ -24,13 +24,14 @@ export async function captureStatus(): Promise<({ enabled: boolean } & Partial<C
 export async function sendCapture(
   text: string,
   context: string,
+  history: CaptureTurn[] = [],
 ): Promise<CaptureResult & { usage: CaptureUsage }> {
   const t = await token();
   if (!t) throw new Error("Sign in first.");
   const res = await fetch("/api/capture", {
     method: "POST",
     headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
-    body: JSON.stringify({ text, context }),
+    body: JSON.stringify({ text, context, history }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);

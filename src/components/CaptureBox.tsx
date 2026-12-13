@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ISODateTime } from "@/domain/types";
 import { captureContext, toProposals, type Proposal } from "@/data/capture";
 import { captureStatus, sendCapture, type CaptureUsage } from "@/data/capture-client";
+import { MAX_TURNS, type CaptureTurn } from "@/data/capture-schema";
 import type { AppState } from "@/data/state";
 import { dispatch, useSyncStatus } from "@/data/store";
 
@@ -42,6 +43,8 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [listening, setListening] = useState(false);
+  /** Earlier notes and answers, while you're answering Claude's question. */
+  const [thread, setThread] = useState<CaptureTurn[]>([]);
   const rec = useRef<Recognizer | null>(null);
 
   useEffect(() => {
@@ -64,7 +67,9 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
     setBusy(true);
     setError(null);
     try {
-      const r = await sendCapture(note, captureContext(state, instant));
+      const r = await sendCapture(note, captureContext(state, instant), thread);
+      setThread([...thread, { note, reply: r.reply, changes: r.changes }].slice(-MAX_TURNS));
+      setText("");
       const ps = toProposals(state, r.changes, new Date().toISOString(), rid);
       setReply(r.reply);
       setProposals(ps);
@@ -78,6 +83,7 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   };
 
   const clear = () => {
+    setThread([]);
     setReply(null);
     setProposals([]);
     setPicked(new Set());
@@ -161,7 +167,28 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
 
       {reply !== null && (
         <div className="mt-3 flex flex-col gap-2">
+          {thread.length > 1 && (
+            <p className="text-xs text-zinc-500">
+              Continuing:{" "}
+              {thread
+                .slice(0, -1)
+                .map((t) => `“${t.note}”`)
+                .join(" → ")}
+            </p>
+          )}
           <p className="text-sm text-zinc-200">{reply}</p>
+          {proposals.length === 0 && (
+            <p className="text-xs text-zinc-500">
+              Answer in the box above to continue, or{" "}
+              <button onClick={clear} className="underline hover:text-zinc-300">
+                start over
+              </button>
+              .
+            </p>
+          )}
+          {proposals.length > 0 && (
+            <p className="text-xs text-zinc-500">Proposed. Nothing changes until you tap Apply.</p>
+          )}
           {proposals.length > 0 && (
             <ul className="flex flex-col gap-1">
               {proposals.map((p, i) => (
