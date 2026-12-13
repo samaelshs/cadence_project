@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local Claude Code session config
 /.claude/
+
+# filled-in SQL with secrets (e.g. supabase/schedule.local.sql)
+*.local.sql

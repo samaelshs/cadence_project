@@ -50,7 +50,7 @@ Request the link and open it on the same device: the link only completes a sign-
 2. **Supabase → Project Settings → API keys → Secret keys**: create/copy a secret key (`sb_secret_…`) and paste it into `.env.local` as `SUPABASE_SECRET_KEY=`. This key bypasses row-level security: it goes only in `.env.local` and Vercel, never in code or chat.
 3. **Vercel → Settings → Environment Variables**: add all five new variables from `.env.local` (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, `SUPABASE_SECRET_KEY`), then **redeploy** (env changes apply only to new deployments).
 4. **Supabase → Database → Extensions**: enable `pg_cron` and `pg_net`.
-5. Open [`supabase/schedule.sql`](../supabase/schedule.sql), copy it into the SQL Editor, replace `YOUR-APP.vercel.app` and `YOUR_CRON_SECRET` (the value from `.env.local`) **in the editor only**, and run it.
+5. Copy [`supabase/schedule.sql`](../supabase/schedule.sql) to `supabase/schedule.local.sql` (git-ignored), fill in your Vercel URL and the `CRON_SECRET` from `.env.local` **there**, paste it into the SQL Editor and run it. Never fill in `schedule.sql` itself: the repository is public.
 6. On the phone, in the installed app: **Turn on reminders** → allow → **send test**.
 
 Check the schedule is running: `select status_code, content from net._http_response order by created desc limit 5;` should show `200` and `{"users":1,"sent":…}` every 15 minutes.

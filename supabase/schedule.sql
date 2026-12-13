@@ -1,6 +1,9 @@
 -- Cadence: run the reminder check every 15 minutes.
--- NOT a migration: it contains your app URL and secret, so fill in the two
--- placeholders and run it in the Supabase SQL editor. Don't commit the filled-in version.
+-- NOT a migration: the filled-in version contains a secret.
+-- 1. Copy this file to supabase/schedule.local.sql (git-ignored).
+-- 2. Fill in the two placeholders THERE, run it in the Supabase SQL editor.
+-- Never put the real values in this file: the repository is public.
+-- Re-running with the same job name replaces the existing job.
 --
 -- Needs the pg_cron and pg_net extensions:
 -- Database → Extensions → enable "pg_cron" and "pg_net".
@@ -10,10 +13,10 @@ select cron.schedule(
   '*/15 * * * *',
   $$
   select net.http_post(
-    url     := 'https://cadence-project-blush.vercel.app/api/tick',
+    url     := 'https://YOUR-APP.vercel.app/api/tick',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer kgp91rc9nD57qgJW5QFSeZ-hzkH0d794qACy-dzntio'
+      'Authorization', 'Bearer YOUR_CRON_SECRET'
     ),
     body    := '{}'::jsonb,
     timeout_milliseconds := 20000

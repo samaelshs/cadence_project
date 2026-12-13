@@ -1,5 +1,5 @@
 -- Cadence: push reminders (see docs/decisions/0004-reminders.md).
--- Run once in the Supabase SQL editor, after 0001.
+-- Safe to re-run. Run in the Supabase SQL editor, after 0001.
 
 -- One row per device that allowed notifications.
 create table if not exists public.push_subscriptions (
@@ -14,12 +14,16 @@ create table if not exists public.push_subscriptions (
 alter table public.push_subscriptions enable row level security;
 
 -- Devices register and remove themselves; the server reads them with the secret key.
+drop policy if exists "own subs: select" on public.push_subscriptions;
 create policy "own subs: select" on public.push_subscriptions
   for select using (user_id = auth.uid());
+drop policy if exists "own subs: insert" on public.push_subscriptions;
 create policy "own subs: insert" on public.push_subscriptions
   for insert with check (user_id = auth.uid());
+drop policy if exists "own subs: update" on public.push_subscriptions;
 create policy "own subs: update" on public.push_subscriptions
   for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "own subs: delete" on public.push_subscriptions;
 create policy "own subs: delete" on public.push_subscriptions
   for delete using (user_id = auth.uid());
 

@@ -86,3 +86,5 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 6. **Constant-time comparison** for secrets (`bearerMatches`): a normal `===` can return early and leak, through timing, how many characters matched.
 7. **Same rules on client and server.** The tick runs the exact engine the app runs, so a reminder never disagrees with the screen.
 8. **ESM vs CommonJS interop.** `web-push` v4 has no default export: `import webpush from` passed tsc and the tests but failed in the real bundler. Calling the real endpoint caught it.
+
+**Incident worth remembering (2026-12-13):** the filled-in `schedule.sql`, with the real cron secret, was committed and pushed to the public repo. Response: **rotate** the secret (new value in `.env.local`, Vercel and the cron job), which makes the leaked one useless. Rewriting git history isn't needed once the secret is dead. Prevention: templates with placeholders are committed; filled-in copies use a git-ignored name (`*.local.sql`). Also: SQL migrations should be idempotent (`if not exists`, `drop policy if exists`), because they get re-run by hand.
