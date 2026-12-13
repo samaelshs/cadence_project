@@ -36,15 +36,16 @@ export interface SlackInfo {
   /** Capacity from today to the deadline, both days included. */
   availableHours: number;
   /**
-   * Hours left over after this obligation AND everything due before it
-   * get done. Negative = not feasible at current capacity.
+   * Spare hours: capacity minus all work due by this deadline, and never
+   * more than the spare hours at any later deadline.
+   * Negative = not feasible at current capacity.
    */
   slackHours: number;
   /** Slack converted to days, using the average daily capacity until the deadline. */
   slackDays: number;
   /**
-   * Latest date to start and still finish this obligation plus everything
-   * due before it. Undefined when that is already impossible.
+   * Last day that can pass with nothing done before the plan becomes
+   * infeasible. Undefined when it already is.
    */
   startBy?: ISODate;
 }
@@ -70,25 +71,38 @@ export function computeSlack(
     .filter((x): x is { o: Obligation; d: Deadline } => x.d !== undefined)
     .sort((a, b) => a.d.date.localeCompare(b.d.date));
 
-  const result = new Map<string, SlackInfo>();
+  // Pass 1 (forward): for each deadline date, capacity until then minus
+  // all work due on or before it.
+  const groups: { date: ISODate; members: typeof withDeadline; available: number; raw: number }[] = [];
   let cumulative = 0;
   let i = 0;
   while (i < withDeadline.length) {
     // Obligations sharing a deadline date compete for the same window.
     const date = withDeadline[i].d.date;
-    const group = [];
+    const members: typeof withDeadline = [];
     while (i < withDeadline.length && withDeadline[i].d.date === date) {
-      group.push(withDeadline[i++]);
+      members.push(withDeadline[i++]);
     }
-    cumulative += group.reduce((s, x) => s + remainingHours(x.o), 0);
-
+    cumulative += members.reduce((s, x) => s + remainingHours(x.o), 0);
     const available = capacityBetween(capacity, today, date);
-    const slackHours = available - cumulative;
+    groups.push({ date, members, available, raw: available - cumulative });
+  }
+
+  // Pass 2 (backward): an hour lost now is lost for every later deadline
+  // too, so the slack of a deadline is the smallest raw slack of any
+  // deadline on or after it. Without this, an early deadline looks
+  // relaxed while later ones are already tight.
+  const result = new Map<string, SlackInfo>();
+  let minLater = Infinity;
+  for (let g = groups.length - 1; g >= 0; g--) {
+    const { date, members, available, raw } = groups[g];
+    minLater = Math.min(minLater, raw);
+    const slackHours = minLater;
     const days = Math.max(1, daysBetween(today, date) + 1);
     const avgPerDay = available / days || 1;
-    const startBy = latestStart(capacity, today, date, cumulative);
+    const startBy = slackHours < 0 ? undefined : startByDate(capacity, today, slackHours);
 
-    for (const { o, d } of group) {
+    for (const { o, d } of members) {
       result.set(o.id, {
         obligationId: o.id,
         deadline: d,
@@ -103,18 +117,21 @@ export function computeSlack(
   return result;
 }
 
-/** Walk back from the deadline until enough capacity is collected. */
-function latestStart(
+/**
+ * The day by which the slack is used up if nothing gets done: walk
+ * forward from today spending capacity until the slack is gone.
+ */
+function startByDate(
   capacity: CapacityConfig,
   today: ISODate,
-  deadline: ISODate,
-  hoursNeeded: number,
-): ISODate | undefined {
-  if (hoursNeeded <= 0) return deadline;
-  let collected = 0;
-  for (let d = deadline; d >= today; d = addDays(d, -1)) {
-    collected += capacityOn(capacity, d);
-    if (collected >= hoursNeeded) return d;
+  slackHours: number,
+): ISODate {
+  let left = slackHours;
+  let d = today;
+  for (let n = 0; n < 3660; n++) {
+    left -= capacityOn(capacity, d);
+    if (left < 0) return d;
+    d = addDays(d, 1);
   }
-  return undefined;
+  return d;
 }

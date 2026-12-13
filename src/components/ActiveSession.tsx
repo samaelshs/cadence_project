@@ -1,0 +1,161 @@
+"use client";
+
+import { useState } from "react";
+import type { Obligation, Step } from "@/domain/types";
+import type { Suggestion } from "@/engine/dispatch";
+import { useElapsedSeconds } from "./useClock";
+
+const fmt = (sec: number) =>
+  `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+
+const clockTime = (ms: number, timeZone: string) =>
+  new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }).format(ms);
+
+/**
+ * A running focus block: what you're on, a clear end time, what to do
+ * during idle waits, and an exit ritual that leaves a breadcrumb.
+ */
+export function ActiveSession(props: {
+  step: Step;
+  obligation: Obligation;
+  startedAt: string;
+  timeZone: string;
+  companion?: Suggestion;
+  onEnd: (e: { minutes: number; finished: boolean; breadcrumb?: string }) => void;
+  onCancel: () => void;
+}) {
+  const { step } = props;
+  const elapsed = useElapsedSeconds(props.startedAt);
+  const planned = step.minutes * 60;
+  const over = elapsed > planned;
+  const endsAt = clockTime(Date.parse(props.startedAt) + planned * 1000, props.timeZone);
+  const [ending, setEnding] = useState(false);
+
+  return (
+    <section
+      className={`rounded-2xl border p-5 shadow-lg ${
+        over ? "border-amber-500 bg-amber-950/30" : "border-sky-700 bg-sky-950/30"
+      }`}
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="text-xs uppercase tracking-wider text-sky-400">In a focus block</div>
+        <div className="text-sm text-zinc-400">block ends {endsAt}</div>
+      </div>
+      <h2 className="mt-1 text-2xl font-semibold leading-tight">{step.title}</h2>
+      <div className="mt-1 text-sm text-zinc-400">{props.obligation.title}</div>
+
+      <div className={`mt-4 font-mono text-5xl ${over ? "text-amber-300" : "text-zinc-100"}`}>
+        {fmt(elapsed)}
+        <span className="ml-2 text-lg text-zinc-500">/ {step.minutes}:00</span>
+      </div>
+      {over && (
+        <p className="mt-2 text-amber-200">
+          Planned block is over. Close it out: write where you stopped, then take your break.
+        </p>
+      )}
+
+      <div className="mt-4 rounded-xl bg-zinc-800/70 p-4">
+        <div className="text-xs uppercase tracking-wider text-sky-400">First action</div>
+        <p className="mt-1">{step.firstAction}</p>
+        {step.breadcrumb && (
+          <p className="mt-2 text-sm text-amber-200">Last time: {step.breadcrumb}</p>
+        )}
+      </div>
+
+      {step.waitMinutes && props.companion && (
+        <div className="mt-3 rounded-xl border border-zinc-700 p-3 text-sm">
+          <span className="text-zinc-400">While waiting (~{step.waitMinutes} min): </span>
+          <b>{props.companion.step.title}</b>
+          <div className="text-zinc-500">{props.companion.step.firstAction}</div>
+        </div>
+      )}
+
+      {!ending ? (
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={() => setEnding(true)}
+            className="rounded-lg bg-sky-600 px-5 py-2.5 font-semibold text-white hover:bg-sky-500"
+          >
+            End block
+          </button>
+          <button
+            onClick={props.onCancel}
+            className="rounded-lg px-3 py-2.5 text-sm text-zinc-400 hover:text-zinc-200"
+          >
+            Started by mistake
+          </button>
+        </div>
+      ) : (
+        <EndForm
+          defaultMinutes={Math.max(1, Math.round(elapsed / 60))}
+          onSubmit={props.onEnd}
+          onBack={() => setEnding(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+function EndForm(props: {
+  defaultMinutes: number;
+  onSubmit: (e: { minutes: number; finished: boolean; breadcrumb?: string }) => void;
+  onBack: () => void;
+}) {
+  const [minutes, setMinutes] = useState(props.defaultMinutes);
+  const [finished, setFinished] = useState(false);
+  const [crumb, setCrumb] = useState("");
+
+  return (
+    <form
+      className="mt-4 space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        props.onSubmit({ minutes, finished, breadcrumb: crumb });
+      }}
+    >
+      <label className="flex items-center gap-3 text-sm">
+        Minutes actually worked
+        <input
+          type="number"
+          min={0}
+          value={minutes}
+          onChange={(e) => setMinutes(Number(e.target.value))}
+          className="w-24 rounded bg-zinc-800 px-2 py-1"
+        />
+      </label>
+      <div className="flex gap-2 text-sm">
+        <button
+          type="button"
+          onClick={() => setFinished(false)}
+          className={`rounded-lg px-3 py-1.5 ${!finished ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800"}`}
+        >
+          Not finished yet
+        </button>
+        <button
+          type="button"
+          onClick={() => setFinished(true)}
+          className={`rounded-lg px-3 py-1.5 ${finished ? "bg-emerald-400 text-zinc-900" : "bg-zinc-800"}`}
+        >
+          Step is done
+        </button>
+      </div>
+      {!finished && (
+        <textarea
+          value={crumb}
+          onChange={(e) => setCrumb(e.target.value)}
+          rows={2}
+          placeholder="Breadcrumb: where you stopped and the very next action"
+          className="w-full rounded-lg bg-zinc-800 p-2 text-sm"
+        />
+      )}
+      <div className="flex gap-2">
+        <button className="rounded-lg bg-sky-600 px-5 py-2 font-semibold text-white hover:bg-sky-500">
+          Save
+        </button>
+        <button type="button" onClick={props.onBack} className="px-3 text-sm text-zinc-400">
+          Back
+        </button>
+      </div>
+    </form>
+  );
+}

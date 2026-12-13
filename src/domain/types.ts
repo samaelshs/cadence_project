@@ -163,6 +163,36 @@ export interface CapacityConfig {
   overrides: Record<ISODate, number>;
 }
 
+/** A daily checklist item, e.g. part of the morning medication chain. */
+export interface Routine {
+  id: string;
+  title: string;
+  /** Target time "HH:MM", if anchored to the clock. */
+  time?: string;
+  /** Position in its chain; lower comes first. */
+  order: number;
+  /** Weekdays it applies to (0 = Sunday). Every day if omitted. */
+  days?: number[];
+}
+
+export interface Settings {
+  timeZone: string;
+  windows: EnergyWindow[];
+  capacity: CapacityConfig;
+}
+
+/** Everything needed to start Cadence from scratch. */
+export interface Seed {
+  tracks: Track[];
+  obligations: Obligation[];
+  steps: Step[];
+  resources: Resource[];
+  waitingOn: WaitingOn[];
+  fillers: FillerTask[];
+  routines: Routine[];
+  settings: Settings;
+}
+
 /** Why the user said "can't now" to a suggestion. */
 export type CantNowReason =
   | { kind: "resource_down"; resourceId: string; forHours: number }

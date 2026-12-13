@@ -24,7 +24,12 @@ Ranking is a **weighted sum of named factors**, computed by pure functions. Ever
 | `continuity` | Step already in progress (has a breadcrumb) |
 | `unblocks` | Number of open steps waiting on this one |
 
-**Slack is computed earliest-deadline-first over all obligations together.** For each deadline, slack = capacity from today to that date − remaining work of everything due on or before it. This is the standard feasibility test for one worker with deadlines: if every slack is ≥ 0, some order meets them all. It stops two obligations from both claiming the same free hours.
+**Slack is computed earliest-deadline-first over all obligations together**, in two passes:
+
+1. *Forward:* for each deadline, raw slack = capacity from today to that date − remaining work of everything due on or before it. This is the standard feasibility test for one worker with deadlines: if every raw slack is ≥ 0, some order meets them all. It stops two obligations from both claiming the same free hours.
+2. *Backward:* an obligation's slack = the smallest raw slack of any deadline on or after it. An hour lost today is lost for every later deadline too, so an early deadline can't be more relaxed than the tightest one after it.
+
+Ties in score are broken by earliest deadline (EDF order).
 
 **The drawer is diversified.** Each extra pick from the same track is multiplied by 0.6, so the backups span different tracks and loads.
 
@@ -33,6 +38,10 @@ Ranking is a **weighted sum of named factors**, computed by pure functions. Ever
 ## Tuning note
 
 The first test run showed sibling lag (max 1.2 points) beating window fit (0.6), so a medium study block outranked heavy thesis work in the middle of the peak window. Sibling lag is meant to pick *which sibling* goes next, not to override the energy model. Weights changed to `windowFit 1.0`, `siblingLag 0.5`, lag scaling `×5`. The test "suggests heavy work in peak 1" pins this behaviour.
+
+## Second tuning note (real data)
+
+Running the engine on the real seed showed the thesis build (due Jan 10) with 47 h of slack and a start-by of Dec 29, while the Jan 12 and Jan 15 work, which needs the same December hours, had about 3 h. With forward-only slack the thesis never appeared in the peak window. The backward pass fixed it: every deadline now shows the true system slack, and the thesis is suggested in peak 1. The test "an early deadline inherits the tightness of later ones" pins this.
 
 ## Consequences
 

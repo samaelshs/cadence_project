@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "timeZone": "Europe/Athens",
+    "windows": [
+      { "id": "pre", "label": "warm-up", "start": "08:00", "end": "10:00", "allowed": ["light", "physical"], "preferred": ["physical"] },
+      { "id": "peak1", "label": "peak", "start": "10:00", "end": "14:00", "allowed": ["heavy", "medium", "light", "physical"], "preferred": ["heavy"] },
+      { "id": "dip", "label": "dip", "start": "14:00", "end": "16:00", "allowed": ["light", "physical"], "preferred": ["light"] },
+      { "id": "peak2", "label": "afternoon", "start": "16:00", "end": "20:00", "allowed": ["medium", "light", "physical"], "preferred": ["medium"] },
+      { "id": "low", "label": "evening", "start": "20:00", "end": "23:00", "allowed": ["light"], "preferred": ["light"] },
+      { "id": "off", "label": "rest", "start": "23:00", "end": "08:00", "allowed": [], "preferred": [] }
+    ],
+    "capacity": { "weekday": [3, 4, 4, 4, 4, 4, 3], "overrides": {} }
+  },
+  "tracks": [
+    { "id": "algo", "name": "Algorithms", "domain": "academic", "position": 0, "quotaPerWeek": 3 },
+    { "id": "web", "name": "Web project", "domain": "academic", "position": 1, "quotaPerWeek": 3 },
+    { "id": "home", "name": "Home & health", "domain": "life", "position": 2, "quotaPerWeek": 2 }
+  ],
+  "obligations": [
+    { "id": "algo-guide", "trackId": "algo", "title": "Algorithms revision", "estimateHours": 12, "doneHours": 2, "status": "active", "startDate": "2026-12-01", "siblingGroupId": "revision", "deadlines": [{ "kind": "personal", "date": "2027-01-08" }, { "kind": "official", "date": "2027-01-25", "label": "exam" }] },
+    { "id": "web-app", "trackId": "web", "title": "Group web app", "estimateHours": 10, "doneHours": 3, "status": "active", "startDate": "2026-12-01", "deadlines": [{ "kind": "official", "date": "2027-01-15", "label": "submission" }] },
+    { "id": "dentist", "trackId": "home", "title": "Dentist follow-up", "estimateHours": 0.5, "doneHours": 0, "status": "active", "startDate": "2026-12-10", "deadlines": [{ "kind": "soft", "date": "2026-12-20" }] }
+  ],
+  "resources": [{ "id": "lab", "name": "University lab" }],
+  "steps": [
+    { "id": "a1", "obligationId": "algo-guide", "title": "Graphs: shortest paths", "firstAction": "Open chapter 6 and redo example 6.2 on paper.", "load": "heavy", "minutes": 90, "status": "todo", "blockedBy": [], "resources": [] },
+    { "id": "a2", "obligationId": "algo-guide", "title": "Dynamic programming drills", "firstAction": "Open the drill sheet and attempt problem 1.", "load": "medium", "minutes": 60, "status": "todo", "blockedBy": [], "resources": [] },
+    { "id": "w1", "obligationId": "web-app", "title": "Login page", "firstAction": "Create LoginForm.tsx with two inputs.", "load": "heavy", "minutes": 120, "status": "todo", "blockedBy": [], "resources": [] },
+    { "id": "w2", "obligationId": "web-app", "title": "Deploy to lab server", "firstAction": "SSH into the lab box.", "load": "medium", "minutes": 45, "status": "todo", "blockedBy": ["w1"], "resources": ["lab"], "waitMinutes": 20 },
+    { "id": "d1", "obligationId": "dentist", "title": "Book dentist follow-up", "firstAction": "Open the clinic's booking page.", "load": "light", "minutes": 10, "status": "todo", "blockedBy": [], "resources": [] }
+  ],
+  "waitingOn": [{ "id": "wo1", "trackId": "web", "what": "API keys from teammate", "who": "Teammate", "since": "2026-12-10", "chaseBy": "2026-12-14" }],
+  "fillers": [
+    { "id": "f1", "title": "Clear one shelf", "sizeMinutes": 15, "location": "home", "progress": 0 },
+    { "id": "f2", "title": "Sort the cable drawer", "sizeMinutes": 30, "location": "home", "progress": 50 }
+  ],
+  "routines": [
+    { "id": "r1", "title": "Glass of water", "time": "08:00", "order": 1 },
+    { "id": "r2", "title": "Morning medication", "time": "08:30", "order": 2 },
+    { "id": "r3", "title": "Screens off", "time": "23:00", "order": 3 }
+  ]
+}

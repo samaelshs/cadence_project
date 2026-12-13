@@ -135,6 +135,17 @@ describe("slack (earliest deadline first)", () => {
     expect(jan10.startBy).toBeDefined();
   });
 
+  it("an early deadline inherits the tightness of later ones", () => {
+    const tight = [
+      ob({ id: "early", trackId: "thesis", estimateHours: 2, deadlines: [{ kind: "personal", date: "2026-12-31" }] }),
+      // Needs almost all capacity until Jan 2: there is no real slack for "early" either.
+      ob({ id: "late", trackId: "study", estimateHours: 70, deadlines: [{ kind: "soft", date: "2027-01-02" }] }),
+    ];
+    const s = computeSlack(tight, capacity, "2026-12-15");
+    expect(s.get("early")!.slackHours).toBe(s.get("late")!.slackHours);
+    expect(s.get("early")!.slackHours).toBeLessThan(10);
+  });
+
   it("reports negative slack and no start-by date when infeasible", () => {
     const huge = [ob({ id: "x", trackId: "thesis", estimateHours: 500, deadlines: [{ kind: "hard", date: "2026-12-20" }] })];
     const s = computeSlack(huge, capacity, "2026-12-15").get("x")!;

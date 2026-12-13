@@ -77,6 +77,8 @@ export interface Suggestion {
   track: Track;
   score: number;
   reasons: Reason[];
+  /** Driving deadline date, if the obligation has one. */
+  due?: ISODate;
 }
 
 export interface DispatchResult {
@@ -105,7 +107,8 @@ export function dispatch(input: DispatchInput, drawerSize = 4): DispatchResult {
     let bestAdj = -Infinity;
     pool.forEach((s, i) => {
       const sameTrack = picked.filter((p) => p.track.id === s.track.id).length;
-      const adj = s.score * SAME_TRACK_PENALTY ** sameTrack;
+      // The tiny subtraction breaks ties in favour of a track not shown yet.
+      const adj = s.score * SAME_TRACK_PENALTY ** sameTrack - sameTrack * 1e-6;
       if (adj > bestAdj) {
         bestAdj = adj;
         bestIdx = i;
@@ -133,6 +136,14 @@ export function rankSteps(input: DispatchInput, window?: EnergyWindow): Suggesti
   const slack = computeSlack(input.obligations, input.capacity, input.today);
   const lag = siblingLag(input.obligations);
   const c = input.constraints ?? {};
+
+  // Earliest start date of each track's active obligations.
+  const trackStart = new Map<string, ISODate>();
+  for (const o of input.obligations) {
+    if (o.status !== "active") continue;
+    const cur = trackStart.get(o.trackId);
+    if (!cur || o.startDate < cur) trackStart.set(o.trackId, o.startDate);
+  }
 
   // How many open steps each step unblocks.
   const unblockCount = new Map<string, number>();
@@ -178,7 +189,7 @@ export function rankSteps(input: DispatchInput, window?: EnergyWindow): Suggesti
     }
 
     const pace = computePace(obligation, input.capacity, input.today);
-    if (pace && pace.behindHours > 0) {
+    if (pace && pace.behindHours >= 0.1) {
       add(
         "behindPace",
         clamp((pace.behindHours / obligation.estimateHours) * 10, 0, 2),
@@ -195,14 +206,15 @@ export function rankSteps(input: DispatchInput, window?: EnergyWindow): Suggesti
       );
     }
 
-    const last = input.lastTouched[track.id];
+    // Never touched: count from when the track's work started.
+    const last = input.lastTouched[track.id] ?? trackStart.get(track.id);
     const gap = track.quotaPerWeek > 0 ? 7 / track.quotaPerWeek : Infinity;
-    const since = last ? daysBetween(last, input.today) : 2 * gap;
-    if (Number.isFinite(gap)) {
+    if (last && Number.isFinite(gap)) {
+      const since = daysBetween(last, input.today);
       add(
         "neglect",
         clamp(since / gap - 1, 0, 2),
-        last ? `${track.name} untouched for ${since} days` : `${track.name} never touched yet`,
+        `${track.name} untouched for ${since} days`,
       );
     }
 
@@ -221,10 +233,13 @@ export function rankSteps(input: DispatchInput, window?: EnergyWindow): Suggesti
 
     reasons.sort((a, b) => b.points - a.points);
     const score = round1(reasons.reduce((s, r) => s + r.points, 0));
-    out.push({ step, obligation, track, score, reasons });
+    out.push({ step, obligation, track, score, reasons, due: sl?.deadline.date });
   }
 
-  return out.sort((a, b) => b.score - a.score);
+  // Equal scores: earliest deadline first (EDF), then seed order.
+  return out.sort(
+    (a, b) => b.score - a.score || (a.due ?? "9999").localeCompare(b.due ?? "9999"),
+  );
 }
 
 /**

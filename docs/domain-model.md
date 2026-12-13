@@ -20,12 +20,15 @@ WaitingOn   FillerTask   EnergyWindow   CapacityConfig   Session   Snooze
 | **FillerTask** | A no-deadline micro chore, 0/50/100 %. Never ranked. | Small chores either nagging or forgotten |
 | **EnergyWindow** | A time-of-day window with allowed and preferred loads. | Heavy work attempted at the wrong time |
 | **CapacityConfig** | Productive hours per weekday, plus per-date overrides (holidays, appointments). | Plans that ignore real availability |
+| **Routine** | A daily checklist item with an optional clock time and chain order (e.g. the morning medication chain). | Non-automatic habits that need an explicit trigger |
+| **Settings / Seed** | Time zone, energy windows, capacity; a Seed bundles everything needed to start. | — |
 | **Session** | A logged work block with its breadcrumb. | Re-entry friction; feeds reports |
 | **Snooze / CantNowReason** | "Not now" answers and why. | Suggestions that ignore why something isn't doable |
 
 ## Derived values (computed, never stored)
 
-- **Slack** (`engine/slack.ts`): hours and days of free capacity before a deadline, after everything due before it.
-- **Start-by date**: the latest day to start and still make it.
+- **Slack** (`engine/slack.ts`): spare hours before a deadline after everything due by then, capped by the spare hours at every later deadline.
+- **Start-by date**: the last day that can pass with nothing done before the plan becomes infeasible.
 - **Pace** (`engine/pacing.ts`): hours expected to be done by today vs. actually done.
 - **Sibling lag**: how far an obligation trails its group's average.
+- **Break due** (`data/state.ts`): after a block of 60+ minutes, a 45-minute break before the next suggestion.

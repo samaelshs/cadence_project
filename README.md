@@ -4,7 +4,7 @@ A personal task **dispatcher**: instead of showing a long list and leaving the c
 
 Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual layout, tiny first actions to beat initiation friction, and explicit pacing so distant deadlines don't vanish until they're a crisis.
 
-> **Status:** v0.1 in progress. The prioritization engine is implemented and tested; the UI, database wiring and notifications come next. See the [roadmap](#roadmap).
+> **Status:** v0.1 in progress. The engine and the first usable screen work locally (data stored on the device). Database sync, installable PWA and notifications come next. See the [roadmap](#roadmap).
 
 ## What it does
 
@@ -16,6 +16,8 @@ Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual la
 - **"Can't now"** — say why (resource down, low energy, short on time, not this one) and the suggestions change for that reason.
 - **Wait-time companions** — a step with idle time (e.g. a 40-minute `terraform apply`) gets a short task suggested for the gap.
 - **Filler pool** — no-deadline micro chores, kept out of the ranking, offered only when there's a gap.
+- **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
+- **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
 
 ## Stack
 
@@ -35,6 +37,8 @@ Why these: [docs/decisions/0001-architecture.md](docs/decisions/0001-architectur
 ```
 src/domain/      domain types — the shape of everything
 src/engine/      pure prioritization engine (no I/O): time, slack, pacing, dispatch
+src/data/        app state and actions (pure), device storage
+src/components/  UI: Now card, drawer, active session, track rail, panels
 supabase/        database migrations
 docs/            decisions (ADRs), domain model, learning log
 seed/            example seed data (personal seed files are git-ignored)
@@ -48,6 +52,8 @@ npm test          # engine tests
 npm run dev       # app at http://localhost:3000
 ```
 
+The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/example.json`. Progress is kept in the browser's local storage; editing the seed later keeps that progress (see `mergeSeed`).
+
 ## Documentation
 
 - [Domain model](docs/domain-model.md) — entities and why each exists
@@ -56,7 +62,7 @@ npm run dev       # app at http://localhost:3000
 
 ## Roadmap
 
-- **v0.1** — engine ✅, database, Now card + drawer, can't-now, filler pool, daily checklist, push notifications
+- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅ · next: Supabase sync, add/edit tasks in the app, installable PWA, push notifications
 - **v0.2** — Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
 - **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
 - **v0.4** — Alexa announcements, Android hyperfocus guard

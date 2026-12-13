@@ -42,3 +42,6 @@ next-env.d.ts
 
 # personal data never goes in this public repo
 /seed/personal*
+
+# local Claude Code session config
+/.claude/

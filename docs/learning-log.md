@@ -25,3 +25,23 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 **Decisions:** ADR 0001 (stack), ADR 0002 (prioritization).
 
 **Mistake worth remembering:** the first weights let a lagging medium-load study block beat heavy thesis work during the peak window. A test caught it, and the fix is recorded in ADR 0002. Tests that encode *intent* ("peak 1 is for heavy work") catch design bugs, not just code bugs.
+
+---
+
+## 2026-12-13 — First usable screen (local-only)
+
+**Built**
+- Real seed (`seed/personal.json`, git-ignored) and a fictional public one (`seed/example.json`).
+- `src/data/state.ts`: app state plus pure actions (start/end session, can't-now, fillers, routines, waiting-on, breaks) and `mergeSeed`, which applies seed edits without losing progress.
+- `src/data/store.ts`: device storage through `useSyncExternalStore`.
+- UI: track rail, Now card with "Why this?", can't-now panel, drawer, active session with timer and exit breadcrumb, break card, checklist, filler picker, waiting-on.
+- Engine fix: backward slack pass (ADR 0002, second tuning note). 31 tests.
+
+**Concepts to learn**
+1. **React Server vs Client Components.** `page.tsx` runs on the server (it reads the seed file); `CadenceApp` is a client component (`"use client"`) because it needs state, timers and localStorage.
+2. **Next 16 `cacheComponents` and `<Suspense>`.** Uncached data (the file read) must be inside a Suspense boundary: the shell is prerendered and the data streams in. The first version forgot this and the dev overlay said so.
+3. **`useSyncExternalStore`.** The React hook for subscribing to data that lives outside React (localStorage, a clock). It avoids hydration mismatches: the server snapshot is `null`, so nothing time-dependent renders on the server.
+4. **Immutable updates and reducers.** Every action returns a new state object (`{ ...state, steps: state.steps.map(...) }`); nothing is mutated. That is what makes the actions trivially testable.
+5. **Merging configuration with progress.** `mergeSeed` separates *definition* (from the seed) from *history* (from the state): a pattern that also applies to database migrations.
+6. **Validating data with tests.** The "personal seed shape" test checks every reference (step → obligation, blocker, resource) in the real seed, so a typo can't silently hide a task.
+7. **Testing with real data before trusting a model.** The engine passed all its fixture tests and still gave a wrong ranking on the real seed. Running it on real data showed the flaw (see ADR 0002).
