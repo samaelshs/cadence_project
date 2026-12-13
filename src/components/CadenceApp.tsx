@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { Seed } from "@/domain/types";
 import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
 import { dispatch, reset, useCadence } from "@/data/store";
@@ -9,6 +10,7 @@ import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
 import { Drawer, NowCard } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
+import { Planner } from "./Planner";
 import { TrackRail } from "./TrackRail";
 import { useClock } from "./useClock";
 
@@ -18,6 +20,7 @@ const fmtHM = (minutes: number) =>
 export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource }) {
   const state = useCadence(seed, source);
   const clock = useClock(state?.settings.timeZone);
+  const [planning, setPlanning] = useState(false);
   if (!state || !clock) {
     return <main className="p-6 text-zinc-500">Loading…</main>;
   }
@@ -41,12 +44,21 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold tracking-tight">Cadence</h1>
         <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
+          <button
+            onClick={() => setPlanning(!planning)}
+            aria-pressed={planning}
+            className="rounded-lg border border-zinc-700 px-3 py-1 text-zinc-200 hover:bg-zinc-800"
+          >
+            {planning ? "Now" : "Plan"}
+          </button>
           <span>
             {fmtHM(clock.minutes)} · <b className="text-zinc-200">{result.window?.label ?? "no window"}</b>
           </span>
           {Number.isFinite(spare) && (
             <span className={spare < 0 ? "text-rose-300" : spare < 8 ? "text-amber-300" : ""}>
-              {spare < 0 ? `over capacity by ${(-spare).toFixed(1)} h` : `${spare.toFixed(1)} h spare in the plan`}
+              {spare < 0
+                ? `over capacity by ${(-spare).toFixed(1)} h`
+                : `${spare.toFixed(1)} h spare in the plan`}
             </span>
           )}
         </div>
@@ -89,80 +101,92 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <div className="flex flex-col gap-3">
-          {active && activeStep && activeOb ? (
-            <ActiveSession
-              step={activeStep}
-              obligation={activeOb}
-              startedAt={active.startedAt}
-              timeZone={tz}
-              companion={companionFor(activeStep, result.ranked)}
-              onEnd={(e) => dispatch({ type: "endSession", ...e, instant: new Date().toISOString(), today })}
-              onCancel={() => dispatch({ type: "cancelSession" })}
-            />
-          ) : pause ? (
-            <section className="rounded-2xl border border-emerald-800 bg-emerald-950/30 p-6">
-              <div className="text-xs uppercase tracking-wider text-emerald-400">Break</div>
-              <h2 className="mt-1 text-2xl font-semibold">
-                Away from the desk until{" "}
-                {new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(
-                  Date.parse(pause.until),
-                )}
-              </h2>
-              <p className="mt-2 text-zinc-300">
-                {pause.afterMinutes} min block done. Water, a small meal, stand up. No screens needed.
-              </p>
-              <button
-                onClick={() => dispatch({ type: "skipBreak", endedAt: pause.endedAt })}
-                className="mt-4 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:text-zinc-200"
-              >
-                Skip break
-              </button>
-            </section>
-          ) : result.now ? (
-            <>
-              <NowCard
-                s={result.now}
-                resources={state.resources}
-                onStart={start}
-                onCantNow={(reason, stepId) => dispatch({ type: "cantNow", reason, instant, today, stepId })}
+      {planning ? (
+        <Planner state={state} today={today} onClose={() => setPlanning(false)} />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+          <div className="flex flex-col gap-3">
+            {active && activeStep && activeOb ? (
+              <ActiveSession
+                step={activeStep}
+                obligation={activeOb}
+                startedAt={active.startedAt}
+                timeZone={tz}
+                companion={companionFor(activeStep, result.ranked)}
+                onEnd={(e) =>
+                  dispatch({ type: "endSession", ...e, instant: new Date().toISOString(), today })
+                }
+                onCancel={() => dispatch({ type: "cancelSession" })}
               />
-              <Drawer items={result.alternatives} onStart={start} />
-            </>
-          ) : (
-            <section className="rounded-2xl border border-zinc-800 p-6 text-zinc-300">
-              {result.window && result.window.allowed.length === 0
-                ? `${result.window.label}: nothing is scheduled now. Rest is part of the plan.`
-                : "Nothing fits right now. Take a gap task, or clear the filters above."}
-            </section>
-          )}
-        </div>
+            ) : pause ? (
+              <section className="rounded-2xl border border-emerald-800 bg-emerald-950/30 p-6">
+                <div className="text-xs uppercase tracking-wider text-emerald-400">Break</div>
+                <h2 className="mt-1 text-2xl font-semibold">
+                  Away from the desk until{" "}
+                  {new Intl.DateTimeFormat("en-GB", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    timeZone: tz,
+                  }).format(Date.parse(pause.until))}
+                </h2>
+                <p className="mt-2 text-zinc-300">
+                  {pause.afterMinutes} min block done. Water, a small meal, stand up. No screens needed.
+                </p>
+                <button
+                  onClick={() => dispatch({ type: "skipBreak", endedAt: pause.endedAt })}
+                  className="mt-4 rounded-lg px-3 py-2 text-sm text-zinc-400 hover:text-zinc-200"
+                >
+                  Skip break
+                </button>
+              </section>
+            ) : result.now ? (
+              <>
+                <NowCard
+                  s={result.now}
+                  resources={state.resources}
+                  onStart={start}
+                  onCantNow={(reason, stepId) =>
+                    dispatch({ type: "cantNow", reason, instant, today, stepId })
+                  }
+                />
+                <Drawer items={result.alternatives} onStart={start} />
+              </>
+            ) : (
+              <section className="rounded-2xl border border-zinc-800 p-6 text-zinc-300">
+                {result.window && result.window.allowed.length === 0
+                  ? `${result.window.label}: nothing is scheduled now. Rest is part of the plan.`
+                  : "Nothing fits right now. Take a gap task, or clear the filters above."}
+              </section>
+            )}
+          </div>
 
-        <aside className="flex flex-col gap-3">
-          <Routines
-            routines={state.routines}
-            done={state.routineLog[today] ?? []}
-            today={today}
-            onSet={(id, done) => dispatch({ type: "setRoutine", id, today, done })}
-          />
-          <Fillers
-            fillers={state.fillers}
-            onProgress={(id, progress) => dispatch({ type: "setFillerProgress", id, progress })}
-          />
-          <Waiting
-            items={state.waitingOn}
-            today={today}
-            onResolve={(id) => dispatch({ type: "setWaitingResolved", id, resolved: true })}
-          />
-        </aside>
-      </div>
+          <aside className="flex flex-col gap-3">
+            <Routines
+              routines={state.routines}
+              done={state.routineLog[today] ?? []}
+              today={today}
+              onSet={(id, done) => dispatch({ type: "setRoutine", id, today, done })}
+            />
+            <Fillers
+              fillers={state.fillers}
+              onProgress={(id, progress) => dispatch({ type: "setFillerProgress", id, progress })}
+            />
+            <Waiting
+              items={state.waitingOn}
+              today={today}
+              onResolve={(id) => dispatch({ type: "setWaitingResolved", id, resolved: true })}
+            />
+          </aside>
+        </div>
+      )}
 
       <footer className="mt-6 flex justify-between text-xs text-zinc-600">
         <span>v0.1 · {state.seedSource} data</span>
         <button
           onClick={() => {
-            if (confirm("Erase this device's copy? If you're signed in, your account's data downloads again."))
+            if (
+              confirm("Erase this device's copy? If you're signed in, your account's data downloads again.")
+            )
               reset(seed, source);
           }}
           className="underline hover:text-zinc-400"

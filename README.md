@@ -4,7 +4,7 @@ A personal task **dispatcher**: instead of showing a long list and leaving the c
 
 Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual layout, tiny first actions to beat initiation friction, and explicit pacing so distant deadlines don't vanish until they're a crisis.
 
-> **Status:** v0.1 in progress. Engine, main screen, offline-first sync, installable PWA and push reminders are built. See the [roadmap](#roadmap).
+> **Status:** v0.1 in progress. Engine, main screen, offline-first sync, installable PWA, push reminders and in-app task editing are built. See the [roadmap](#roadmap).
 
 ## What it does
 
@@ -57,7 +57,7 @@ npm test          # engine tests
 npm run dev       # app at http://localhost:3000
 ```
 
-The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/example.json`. Without Supabase keys it runs local-only. To sync across devices and deploy, follow [docs/setup.md](docs/setup.md).
+The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/example.json`. The seed is a starting point: once you add or edit a task in the app (**Plan**), the app owns it and later seed changes leave it alone ([ADR 0005](docs/decisions/0005-editing.md)). Without Supabase keys it runs local-only. To sync across devices and deploy, follow [docs/setup.md](docs/setup.md).
 
 ## Documentation
 
@@ -68,8 +68,8 @@ The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/e
 
 ## Roadmap
 
-- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅, push reminders ✅ · next: add/edit tasks in the app
-- **v0.2** — Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
+- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅, push reminders ✅, add/edit tasks in the app ✅
+- **v0.2** — hydration reminders + water log (day runs 02:00–02:00), Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
 - **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
 - **v0.4** — Alexa announcements, Android hyperfocus guard
 
