@@ -1,0 +1,150 @@
+import { dispatch as rank } from "@/engine/dispatch";
+import { computeSlack } from "@/engine/slack";
+import { currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
+import { breakDue, toDispatchInput, type AppState } from "./state";
+
+/**
+ * Reminder rules (ADR 0004). Pure: state + time in, reminders out.
+ * The server calls this every 15 minutes for each user; `key` makes each
+ * reminder fire at most once (the server records sent keys).
+ */
+
+export interface Reminder {
+  /** Unique per occurrence, e.g. "routine:r2:2026-12-14". */
+  key: string;
+  title: string;
+  body: string;
+  /** Escalation: louder channel / re-notify. */
+  urgent?: boolean;
+}
+
+/** A routine nudge goes out this long after its target time, if not ticked. */
+const ROUTINE_GRACE_MIN = 15;
+/** A routine stops nagging this long after its target time. */
+const ROUTINE_GIVE_UP_MIN = 180;
+/** Window-start nudges fire within this many minutes of the start. */
+const WINDOW_START_SPAN_MIN = 20;
+/** Block overrun: first nudge, then an urgent one. */
+const OVERRUN_MIN = [10, 40];
+/** Deadline and waiting-on reminders are sent from this time of day. */
+const DAILY_DIGEST_AT = "12:45";
+/** At most this many per tick: a pile of notifications is ignored. */
+const MAX_PER_TICK = 3;
+
+export function dueReminders(state: AppState, instant: string, alreadySent: Set<string>): Reminder[] {
+  const tz = state.settings.timeZone;
+  const { date: today, minutes } = toLocal(new Date(instant), tz);
+  const window = currentWindow(state.settings.windows, minutes);
+
+  // Quiet hours: a window that allows nothing (e.g. screens off) sends nothing.
+  if (window && window.allowed.length === 0) return [];
+
+  const out: Reminder[] = [];
+  const add = (r: Reminder) => {
+    if (!alreadySent.has(r.key)) out.push(r);
+  };
+
+  // 1. Focus block running long: the hyperfocus guard.
+  if (state.active) {
+    const step = state.steps.find((s) => s.id === state.active!.stepId);
+    if (step) {
+      const elapsed = (Date.parse(instant) - Date.parse(state.active.startedAt)) / 60_000;
+      const over = elapsed - step.minutes;
+      OVERRUN_MIN.forEach((limit, i) => {
+        if (over >= limit) {
+          add({
+            key: `overrun${i}:${state.active!.startedAt}`,
+            title: i === 0 ? "Block time is up" : "Still going: close the block",
+            body: `${step.title}: planned ${step.minutes} min, now ${Math.round(elapsed)}. Write your breadcrumb and take the break.`,
+            urgent: i > 0,
+          });
+        }
+      });
+    }
+  }
+
+  // 2. Routines with a clock time, not ticked after a grace period.
+  const done = state.routineLog[today] ?? [];
+  const day = weekday(today);
+  for (const r of state.routines) {
+    if (!r.time || done.includes(r.id) || (r.days && !r.days.includes(day))) continue;
+    const since = minutes - parseClock(r.time);
+    if (since >= ROUTINE_GRACE_MIN && since < ROUTINE_GIVE_UP_MIN) {
+      add({
+        key: `routine:${r.id}:${today}`,
+        title: r.title,
+        body: `Planned for ${r.time} and not ticked yet. Tick it in Cadence once done.`,
+      });
+    }
+  }
+
+  // 3. Start of a focus window: the next concrete action, ready to go.
+  if (
+    window &&
+    (window.preferred.includes("heavy") || window.preferred.includes("medium")) &&
+    !state.active &&
+    !breakDue(state, instant)
+  ) {
+    const sinceStart = (minutes - parseClock(window.start) + 1440) % 1440;
+    if (sinceStart < WINDOW_START_SPAN_MIN) {
+      const now = rank(toDispatchInput(state, { instant, today, minutes })).now;
+      if (now) {
+        add({
+          key: `window:${window.id}:${today}`,
+          title: `${window.label} starts: ${now.step.title}`,
+          body: `First action: ${now.step.firstAction}`,
+        });
+      }
+    }
+  }
+
+  // 4. Daily: hard/official deadlines tomorrow or today, chase-by dates, over capacity.
+  if (minutes >= parseClock(DAILY_DIGEST_AT)) {
+    for (const o of state.obligations) {
+      if (o.status !== "active") continue;
+      const hard = o.deadlines.filter((d) => d.kind === "hard" || d.kind === "official");
+      for (const d of hard) {
+        const days = daysBetween(today, d.date);
+        if (days === 0 || days === 1) {
+          add({
+            key: `due${days}:${o.id}:${d.date}`,
+            title: `${o.title}: ${d.kind} deadline ${days === 0 ? "today" : "tomorrow"}`,
+            body: `${Math.max(0, o.estimateHours - o.doneHours).toFixed(1)} h estimated left.${d.label ? ` (${d.label})` : ""}`,
+            urgent: days === 0,
+          });
+        }
+      }
+    }
+    for (const w of state.waitingOn) {
+      if (!w.resolved && w.chaseBy <= today) {
+        add({
+          key: `chase:${w.id}:${w.chaseBy}`,
+          title: `Chase: ${w.what}`,
+          body: `Waiting on ${w.who} since ${w.since}. Send one message, then mark it in Cadence.`,
+        });
+      }
+    }
+    const slack = computeSlack(state.obligations, state.settings.capacity, today);
+    const worst = [...slack.values()].sort((a, b) => a.slackHours - b.slackHours)[0];
+    if (worst && worst.slackHours < 0) {
+      const o = state.obligations.find((x) => x.id === worst.obligationId);
+      add({
+        key: `overcap:${today}`,
+        title: "The plan is over capacity",
+        body: `${(-worst.slackHours).toFixed(1)} h short before ${worst.deadline.date}${o ? ` (${o.title})` : ""}. Cut scope or move a personal deadline.`,
+      });
+    }
+  }
+
+  return out.slice(0, MAX_PER_TICK);
+}
+
+/** Exposed for tests and the UI. */
+export const REMINDER_RULES = {
+  ROUTINE_GRACE_MIN,
+  ROUTINE_GIVE_UP_MIN,
+  WINDOW_START_SPAN_MIN,
+  OVERRUN_MIN,
+  DAILY_DIGEST_AT,
+  MAX_PER_TICK,
+};

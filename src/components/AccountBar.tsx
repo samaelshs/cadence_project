@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { sendCode, signOut, useSyncStatus, verifyCode } from "@/data/store";
+import { RemindersControl } from "./RemindersControl";
 
 const time = (iso?: string) =>
   iso ? new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(Date.parse(iso)) : "";
@@ -62,6 +63,7 @@ export function AccountBar() {
         <button onClick={() => signOut()} className="text-zinc-500 underline hover:text-zinc-300">
           sign out
         </button>
+        <RemindersControl />
         {status.message && <span className="w-full text-amber-300">{status.message}</span>}
       </div>
     );

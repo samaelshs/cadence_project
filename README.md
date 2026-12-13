@@ -4,7 +4,7 @@ A personal task **dispatcher**: instead of showing a long list and leaving the c
 
 Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual layout, tiny first actions to beat initiation friction, and explicit pacing so distant deadlines don't vanish until they're a crisis.
 
-> **Status:** v0.1 in progress. Engine, main screen, offline-first sync across devices and installable PWA are built. Push notifications come next. See the [roadmap](#roadmap).
+> **Status:** v0.1 in progress. Engine, main screen, offline-first sync, installable PWA and push reminders are built. See the [roadmap](#roadmap).
 
 ## What it does
 
@@ -18,6 +18,7 @@ Built for an AuDHD brain: deterministic rules you can inspect, a fixed visual la
 - **Filler pool** — no-deadline micro chores, kept out of the ranking, offered only when there's a gap.
 - **Focus blocks with an exit ritual** — a timer with a visible end time, then a breadcrumb ("where I stopped, what's next") shown the next time. Long blocks are followed by an enforced break.
 - **Track rail, checklist, waiting-on** — every track always visible in a fixed order; a daily routine checklist; things owed by others with chase-by dates.
+- **Push reminders** — every 15 minutes the server runs the same rules on the synced state: unticked medication routine, focus-window start with the first action, a block running over (hyperfocus guard), chase dates, hard deadlines. Few, specific, never during quiet hours ([ADR 0004](docs/decisions/0004-reminders.md)).
 - **Offline-first sync** — works without a connection; changes from the laptop and phone merge by replaying actions ([ADR 0003](docs/decisions/0003-sync.md)). Installable on Android as an app.
 
 ## Stack
@@ -38,9 +39,11 @@ Why these: [docs/decisions/0001-architecture.md](docs/decisions/0001-architectur
 ```
 src/domain/      domain types — the shape of everything
 src/engine/      pure prioritization engine (no I/O): time, slack, pacing, dispatch
-src/data/        app state, actions + reducer (pure), sync engine, device storage, Supabase adapter
+src/data/        app state, actions + reducer (pure), sync engine, reminder rules, device storage, Supabase adapter
+src/server/      server-only: admin client, web push
+src/app/api/     tick (scheduled reminders), push test
 src/components/  UI: Now card, drawer, active session, track rail, panels
-supabase/        database migration (one state document per user, row-level security)
+supabase/        migrations (state document, push subscriptions) and the 15-minute schedule
 scripts/         icon generator
 docs/            decisions (ADRs), domain model, learning log
 seed/            example seed data (personal seed files are git-ignored)
@@ -65,7 +68,7 @@ The app loads `seed/personal.json` if it exists (git-ignored), otherwise `seed/e
 
 ## Roadmap
 
-- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅ · next: push reminders, add/edit tasks in the app
+- **v0.1** — engine ✅, Now card + drawer ✅, can't-now ✅, focus blocks + breaks ✅, filler pool ✅, daily checklist ✅, waiting-on ✅, sync ✅, installable PWA ✅, push reminders ✅ · next: add/edit tasks in the app
 - **v0.2** — Google Calendar sync, reports (academic filters, routine heatmap, skip detector)
 - **v0.3** — launch sequences (files, Spotify, timed blocks), exit breadcrumbs, Claude integration (MCP + API)
 - **v0.4** — Alexa announcements, Android hyperfocus guard

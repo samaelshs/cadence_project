@@ -1,0 +1,56 @@
+import { dueReminders } from "@/data/reminders";
+import type { AppState } from "@/data/state";
+import { adminClient, bearerMatches, sendToUser } from "@/server/push";
+
+/**
+ * Called every 15 minutes by Supabase (pg_cron + pg_net, see
+ * supabase/schedule.sql). For each user: work out which reminders are due
+ * with the same rules the app uses, send them, and log them so each
+ * fires once.
+ */
+export async function POST(request: Request) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || !bearerMatches(request.headers.get("authorization"), secret)) {
+    return Response.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  try {
+    return Response.json(await tick());
+  } catch (e) {
+    // Readable in Supabase: select content from net._http_response
+    return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}
+
+async function tick() {
+  const sb = adminClient();
+  const instant = new Date().toISOString();
+  const { data: docs, error } = await sb.from("app_state").select("user_id, state");
+  if (error) throw error;
+
+  // Forget sent reminders after two weeks (an unresolved chase re-fires then).
+  await sb
+    .from("reminder_log")
+    .delete()
+    .lt("sent_at", new Date(Date.now() - 14 * 86_400_000).toISOString());
+
+  let sent = 0;
+  for (const doc of docs ?? []) {
+    const { data: log } = await sb.from("reminder_log").select("key").eq("user_id", doc.user_id);
+    const due = dueReminders(doc.state as AppState, instant, new Set((log ?? []).map((l) => l.key)));
+
+    for (const r of due) {
+      const result = await sendToUser(sb, doc.user_id, {
+        title: r.title,
+        body: r.body,
+        tag: r.key,
+        urgent: r.urgent,
+      });
+      if (result.devices === 0) break; // nobody to tell: don't log, try again later
+      await sb.from("reminder_log").insert({ user_id: doc.user_id, key: r.key });
+      sent += result.sent;
+    }
+  }
+
+  return { users: docs?.length ?? 0, sent, at: instant };
+}
