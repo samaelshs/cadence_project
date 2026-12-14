@@ -60,8 +60,12 @@ export function AccountBar() {
         <span className={`h-2 w-2 rounded-full ${dot}`} />
         <span>{label}</span>
         <span className="text-zinc-600">· {status.email}</span>
-        <button onClick={() => signOut()} className="text-zinc-500 underline hover:text-zinc-300">
-          sign out
+        <button
+          onClick={() => signOut()}
+          className="text-zinc-500 underline hover:text-zinc-300"
+          title="Signs out this device only; your other devices stay signed in"
+        >
+          sign out here
         </button>
         <RemindersControl />
         {status.message && <span className="w-full text-amber-300">{status.message}</span>}
@@ -85,7 +89,11 @@ export function AccountBar() {
       className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-800 p-3 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!sent) run(async () => { await sendCode(email.trim()); setSent(true); });
+        if (!sent)
+          run(async () => {
+            await sendCode(email.trim());
+            setSent(true);
+          });
         else run(() => verifyCode(email.trim(), code.trim()));
       }}
     >
@@ -100,7 +108,10 @@ export function AccountBar() {
             onChange={(e) => setEmail(e.target.value)}
             className="min-w-56 flex-1 rounded bg-zinc-800 px-2 py-1.5"
           />
-          <button disabled={busy} className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
+          <button
+            disabled={busy}
+            className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white disabled:opacity-50"
+          >
             Email me a sign-in link
           </button>
         </>
@@ -117,7 +128,10 @@ export function AccountBar() {
             onChange={(e) => setCode(e.target.value)}
             className="w-40 rounded bg-zinc-800 px-2 py-1.5 font-mono"
           />
-          <button disabled={busy} className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white disabled:opacity-50">
+          <button
+            disabled={busy}
+            className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white disabled:opacity-50"
+          >
             Use code
           </button>
           <button type="button" onClick={() => setSent(false)} className="text-zinc-500 underline">

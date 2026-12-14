@@ -17,14 +17,22 @@ async function user(request: Request) {
   if (!token) return null;
   const sb = adminClient();
   const { data, error } = await sb.auth.getUser(token);
-  if (error || !data.user) return null;
+  if (error || !data.user) {
+    // Shows in Vercel's logs: an expired token vs. a server-side problem (e.g. the secret key).
+    console.error("capture: sign-in not accepted:", error?.status, error?.message);
+    return null;
+  }
   return { sb, user: data.user };
 }
 
 /** Quick capture: { text, context } → { reply, changes, usage }. Signed-in, allow-listed users only. */
 export async function POST(request: Request) {
   const who = await user(request);
-  if (!who) return Response.json({ error: "Sign in first." }, { status: 401 });
+  if (!who)
+    return Response.json(
+      { error: "Your sign-in wasn't accepted. Sign out and back in, then try again." },
+      { status: 401 },
+    );
   if (!allowed(who.user.email))
     return Response.json({ error: "Quick capture isn't enabled for this account." }, { status: 403 });
 
@@ -53,7 +61,11 @@ export async function POST(request: Request) {
 /** This month's spend, for the meter in the app. */
 export async function GET(request: Request) {
   const who = await user(request);
-  if (!who) return Response.json({ error: "Sign in first." }, { status: 401 });
+  if (!who)
+    return Response.json(
+      { error: "Your sign-in wasn't accepted. Sign out and back in, then try again." },
+      { status: 401 },
+    );
   if (!allowed(who.user.email)) return Response.json({ enabled: false });
   return Response.json({ enabled: true, monthUsd: await monthSpend(who.sb, who.user.id), capUsd: capUsd() });
 }

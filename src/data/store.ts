@@ -204,8 +204,13 @@ export async function verifyCode(email: string, token: string) {
   if (error) throw error;
 }
 
+/**
+ * Sign out of this device only. Supabase's default ("global") revokes every
+ * session of the account, which silently signs out the phone, the laptop and
+ * the installed app as soon as their short-lived tokens expire.
+ */
 export async function signOut() {
-  await getSupabase()?.auth.signOut();
+  await getSupabase()?.auth.signOut({ scope: "local" });
 }
 
 // ------------------------------------------------------------ React hooks
@@ -229,8 +234,7 @@ export function useCadence(seed: Seed, source: SeedSource): AppState | null {
           local = {
             ...local,
             state: reduce(local.state, { type: "mergeSeed", seed, source }),
-            pending:
-              local.rev > 0 ? [...local.pending, { type: "mergeSeed", seed, source }] : local.pending,
+            pending: local.rev > 0 ? [...local.pending, { type: "mergeSeed", seed, source }] : local.pending,
           };
         }
         write();
