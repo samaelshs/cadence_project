@@ -5,8 +5,7 @@ import type { Obligation, Step } from "@/domain/types";
 import type { Suggestion } from "@/engine/dispatch";
 import { useElapsedSeconds } from "./useClock";
 
-const fmt = (sec: number) =>
-  `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 const clockTime = (ms: number, timeZone: string) =>
   new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone }).format(ms);
@@ -57,9 +56,7 @@ export function ActiveSession(props: {
       <div className="mt-4 rounded-xl bg-zinc-800/70 p-4">
         <div className="text-xs uppercase tracking-wider text-sky-400">First action</div>
         <p className="mt-1">{step.firstAction}</p>
-        {step.breadcrumb && (
-          <p className="mt-2 text-sm text-amber-200">Last time: {step.breadcrumb}</p>
-        )}
+        {step.breadcrumb && <p className="mt-2 text-sm text-amber-200">Last time: {step.breadcrumb}</p>}
       </div>
 
       {step.waitMinutes && props.companion && (
@@ -101,7 +98,11 @@ function EndForm(props: {
   onSubmit: (e: { minutes: number; finished: boolean; breadcrumb?: string }) => void;
   onBack: () => void;
 }) {
-  const [minutes, setMinutes] = useState(props.defaultMinutes);
+  // Kept as typed: a number state turns an emptied field into 0, and the
+  // next digit then lands after it ("045").
+  const [minutes, setMinutes] = useState(String(props.defaultMinutes));
+  const parsed = Number(minutes);
+  const valid = minutes.trim() !== "" && Number.isFinite(parsed) && parsed >= 0;
   const [finished, setFinished] = useState(false);
   const [crumb, setCrumb] = useState("");
 
@@ -110,16 +111,19 @@ function EndForm(props: {
       className="mt-4 space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        props.onSubmit({ minutes, finished, breadcrumb: crumb });
+        if (!valid) return;
+        props.onSubmit({ minutes: parsed, finished, breadcrumb: crumb });
       }}
     >
       <label className="flex items-center gap-3 text-sm">
         Minutes actually worked
         <input
           type="number"
+          inputMode="numeric"
           min={0}
           value={minutes}
-          onChange={(e) => setMinutes(Number(e.target.value))}
+          onChange={(e) => setMinutes(e.target.value)}
+          onFocus={(e) => e.target.select()}
           className="w-24 rounded bg-zinc-800 px-2 py-1"
         />
       </label>
@@ -149,7 +153,10 @@ function EndForm(props: {
         />
       )}
       <div className="flex gap-2">
-        <button className="rounded-lg bg-sky-600 px-5 py-2 font-semibold text-white hover:bg-sky-500">
+        <button
+          disabled={!valid}
+          className="rounded-lg bg-sky-600 px-5 py-2 font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+        >
           Save
         </button>
         <button type="button" onClick={props.onBack} className="px-3 text-sm text-zinc-400">
