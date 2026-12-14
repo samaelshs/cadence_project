@@ -47,18 +47,31 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   const [thread, setThread] = useState<CaptureTurn[]>([]);
   const rec = useRef<Recognizer | null>(null);
 
+  // A failed check is not "off": retry a few times, and check again whenever
+  // the app comes back to the foreground. Only an explicit "enabled: false"
+  // from the server hides the box; until then it stays usable (a send
+  // reports its own errors).
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    captureStatus()
-      .then((s) => live && setStatus(s))
-      .catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = (attempt = 0) =>
+      captureStatus()
+        .then((s) => live && setStatus(s))
+        .catch(() => {
+          if (live && attempt < 4) timer = setTimeout(() => check(attempt + 1), 2000 * 2 ** attempt);
+        });
+    const onVisible = () => document.visibilityState === "visible" && check();
+    check();
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       live = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [signedIn]);
 
-  if (!signedIn || !status?.enabled) return null;
+  if (!signedIn || status?.enabled === false) return null;
   const Speech = speechCtor();
 
   const submit = async () => {
@@ -230,7 +243,7 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
         </div>
       )}
 
-      {status.monthUsd !== undefined && (
+      {status?.monthUsd !== undefined && (
         <p className="mt-2 text-right text-[11px] text-zinc-600">
           Claude this month: ${status.monthUsd.toFixed(2)} of ${status.capUsd?.toFixed(2)}
         </p>
