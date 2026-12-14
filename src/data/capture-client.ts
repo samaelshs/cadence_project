@@ -13,11 +13,16 @@ async function token(): Promise<string | null> {
 }
 
 /** Whether capture is on for this account, and this month's spend. null when signed out. */
-export async function captureStatus(): Promise<({ enabled: boolean } & Partial<CaptureUsage>) | null> {
+/**
+ * Is quick capture on for this account? Throws when it can't tell (offline,
+ * a token mid-refresh, a server hiccup), so the caller can retry instead of
+ * treating a failed check as "off".
+ */
+export async function captureStatus(): Promise<{ enabled: boolean } & Partial<CaptureUsage>> {
   const t = await token();
-  if (!t) return null;
+  if (!t) throw new Error("no session yet");
   const res = await fetch("/api/capture", { headers: { authorization: `Bearer ${t}` } });
-  if (!res.ok) return null;
+  if (!res.ok) throw new Error(`status ${res.status}`);
   return res.json();
 }
 
