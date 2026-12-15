@@ -6,13 +6,13 @@ import { busyNow, effectiveCapacity } from "@/data/calendar";
 import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
 import { dispatch, reset, useCadence } from "@/data/store";
 import { companionFor, dispatch as rank } from "@/engine/dispatch";
-import { computeSlack } from "@/engine/slack";
+import { computeSlack, creditFinished } from "@/engine/slack";
 import { capacityOn } from "@/engine/time";
 import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
 import { CalendarPanel } from "./CalendarPanel";
 import { Hydration } from "./Hydration";
-import { Drawer, NowCard } from "./NowCard";
+import { Drawer, NowCard, PickYourself } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
 import { Reports } from "./Reports";
@@ -39,7 +39,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
 
   const result = rank(toDispatchInput(state, clock));
   const capacity = effectiveCapacity(state);
-  const slack = computeSlack(state.obligations, capacity, clock.today);
+  const credited = creditFinished(state.obligations, state.steps);
+  const slack = computeSlack(credited, capacity, clock.today);
   const spare = Math.min(...[...slack.values()].map((s) => s.slackHours));
   const constraints = activeConstraints(state, clock.today);
   const tz = state.settings.timeZone;
@@ -98,7 +99,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
 
       <TrackRail
         tracks={state.tracks}
-        obligations={state.obligations}
+        obligations={credited}
         slack={slack}
         capacity={capacity}
         lastTouched={state.lastTouched}
@@ -190,13 +191,29 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
                   }
                 />
                 <Drawer items={result.alternatives} onStart={start} />
+                <PickYourself
+                  tracks={state.tracks}
+                  obligations={state.obligations}
+                  steps={state.steps}
+                  today={today}
+                  onStart={start}
+                />
               </>
             ) : (
-              <section className="rounded-2xl border border-zinc-800 p-6 text-zinc-300">
-                {result.window && result.window.allowed.length === 0
-                  ? `${result.window.label}: nothing is scheduled now. Rest is part of the plan.`
-                  : "Nothing fits right now. Take a gap task, or clear the filters above."}
-              </section>
+              <>
+                <section className="rounded-2xl border border-zinc-800 p-6 text-zinc-300">
+                  {result.window && result.window.allowed.length === 0
+                    ? `${result.window.label}: nothing is scheduled now. Rest is part of the plan.`
+                    : "Nothing fits right now. Take a gap task, clear the filters above, or choose a task yourself."}
+                </section>
+                <PickYourself
+                  tracks={state.tracks}
+                  obligations={state.obligations}
+                  steps={state.steps}
+                  today={today}
+                  onStart={start}
+                />
+              </>
             )}
           </div>
 

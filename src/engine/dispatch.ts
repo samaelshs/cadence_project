@@ -120,6 +120,9 @@ export function dispatch(input: DispatchInput, drawerSize = 4): DispatchResult {
   return { window, now: picked[0], alternatives: picked.slice(1), ranked };
 }
 
+/** A snooze that covers a whole track is stored under this id. */
+export const trackSnoozeId = (trackId: string) => `track:${trackId}`;
+
 export function rankSteps(input: DispatchInput, window?: EnergyWindow): Suggestion[] {
   const now = Date.parse(input.instant);
   const obligations = new Map(input.obligations.map((o) => [o.id, o]));
@@ -160,9 +163,11 @@ export function rankSteps(input: DispatchInput, window?: EnergyWindow): Suggesti
 
     // ---- eligibility: hard filters, never scored ----
     if (step.status === "done" || obligation.status !== "active") continue;
+    // Not before the part's start date: work that can't be done yet isn't suggested.
+    if (obligation.startDate > input.today) continue;
     if (step.blockedBy.some((b) => stepsById.get(b)?.status !== "done")) continue;
     if (step.resources.some((r) => downResources.has(r))) continue;
-    if (snoozed.has(step.id)) continue;
+    if (snoozed.has(step.id) || snoozed.has(trackSnoozeId(track.id))) continue;
     if (window && !window.allowed.includes(step.load)) continue;
     if (c.maxMinutes !== undefined && step.minutes > c.maxMinutes) continue;
     if (c.loadCeiling && LOAD_ORDER[step.load] > LOAD_ORDER[c.loadCeiling]) continue;
@@ -305,6 +310,14 @@ export function applyCantNow(
       return {
         ...state,
         constraints: { ...state.constraints, maxMinutes: reason.minutes },
+      };
+    case "not_this_track":
+      return {
+        ...state,
+        snoozes: [
+          ...state.snoozes.filter((s) => s.stepId !== trackSnoozeId(reason.trackId)),
+          { stepId: trackSnoozeId(reason.trackId), until: at(reason.forMinutes) },
+        ],
       };
     case "not_this_one":
       return {

@@ -228,3 +228,18 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 **Also today: track breakdown** (`trackBreakdown` in `src/data/reports.ts`, `TrackDetail.tsx`)
 7. **Aggregates and drill-down**: a summary number earns trust when you can open it and see what it's made of. The tile's total is the parts weighted by hours, so a 30 h build moves it more than a 3 h admin item.
 8. **Reuse a calculation instead of copying it**: the breakdown uses the same status rules as the Reports view, so the two can never disagree.
+
+---
+
+## 2026-12-15 — Suggestions you can overrule
+
+**Built**
+- Parts aren't suggested before their start date; "Nothing from this track" snoozes a whole track for 2 h; "Choose a task yourself" starts any open task; a part with all steps done counts as 100%. 3 tests (`src/engine/engine.test.ts`).
+- Fixed: the 15-minute reminder job had been rejected (401) because its `Authorization` header lacked `Bearer `.
+
+**Concepts to learn**
+1. **A recommender must be overrulable**: the person knows things the model doesn't (where they are, which device they have). An escape hatch keeps the tool useful when its picture is incomplete.
+2. **Hard filters vs scores**: "can't be done yet" is a filter, not a low score; otherwise urgency maths can push impossible work to the top.
+3. **Two measures of progress**: hours logged and work finished are different questions. Derive the display from both instead of overwriting the logged hours.
+4. **Silent failure**: the database reported "succeeded" because it only queued the HTTP call; the real status sat in another table. Check the outcome, not that the job ran.
+

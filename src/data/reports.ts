@@ -1,6 +1,6 @@
 import type { DeadlineKind, ISODate, ISODateTime } from "@/domain/types";
 import { computePace } from "@/engine/pacing";
-import { computeSlack, drivingDeadline } from "@/engine/slack";
+import { computeSlack, creditFinished, drivingDeadline } from "@/engine/slack";
 import { addDays, daysBetween, toLocal, weekday } from "@/engine/time";
 import { effectiveCapacity } from "./calendar";
 import { hydrationOf, waterDay } from "./hydration";
@@ -230,10 +230,11 @@ export function semesters(state: AppState): string[] {
 
 export function academicReport(state: AppState, today: ISODate, f: AcademicFilter): ProgressRow[] {
   const capacity = effectiveCapacity(state);
-  const slack = computeSlack(state.obligations, capacity, today);
+  const obligations = creditFinished(state.obligations, state.steps);
+  const slack = computeSlack(obligations, capacity, today);
   const tracks = new Map(state.tracks.map((t) => [t.id, t]));
 
-  return state.obligations
+  return obligations
     .filter((o) => f.showClosed || o.status === "active" || o.status === "paused")
     .filter((o) => {
       const sem = tracks.get(o.trackId)?.semester;

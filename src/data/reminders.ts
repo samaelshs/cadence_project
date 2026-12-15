@@ -1,5 +1,5 @@
 import { dispatch as rank } from "@/engine/dispatch";
-import { computeSlack } from "@/engine/slack";
+import { computeSlack, creditFinished } from "@/engine/slack";
 import { addDays, currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
 import { endOf } from "./appointments";
 import { busyNow, effectiveCapacity } from "./calendar";
@@ -230,7 +230,8 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
 
   // 5. Daily: hard/official deadlines tomorrow or today, chase-by dates, over capacity.
   if (minutes >= parseClock(DAILY_DIGEST_AT)) {
-    for (const o of state.obligations) {
+    const obligations = creditFinished(state.obligations, state.steps);
+    for (const o of obligations) {
       if (o.status !== "active") continue;
       const hard = o.deadlines.filter((d) => d.kind === "hard" || d.kind === "official");
       for (const d of hard) {
@@ -254,10 +255,10 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
         });
       }
     }
-    const slack = computeSlack(state.obligations, effectiveCapacity(state), today);
+    const slack = computeSlack(obligations, effectiveCapacity(state), today);
     const worst = [...slack.values()].sort((a, b) => a.slackHours - b.slackHours)[0];
     if (worst && worst.slackHours < 0) {
-      const o = state.obligations.find((x) => x.id === worst.obligationId);
+      const o = obligations.find((x) => x.id === worst.obligationId);
       add({
         key: `overcap:${today}`,
         title: "The plan is over capacity",

@@ -198,7 +198,9 @@ export type CantNowReason =
   | { kind: "resource_down"; resourceId: string; forHours: number }
   | { kind: "low_energy" }
   | { kind: "short_on_time"; minutes: number }
-  | { kind: "not_this_one"; stepId: string; forMinutes: number };
+  | { kind: "not_this_one"; stepId: string; forMinutes: number }
+  /** Nothing from this track for a while (e.g. all of it needs the laptop). */
+  | { kind: "not_this_track"; trackId: string; forMinutes: number };
 
 export interface Snooze {
   stepId: string;
