@@ -16,6 +16,7 @@ import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
+import { creditFinished } from "@/engine/slack";
 
 /**
  * The whole app state: one document, stored on the device and synced to
@@ -188,7 +189,7 @@ export function toDispatchInput(
   return {
     ...now,
     tracks: state.tracks,
-    obligations: state.obligations,
+    obligations: creditFinished(state.obligations, state.steps),
     steps: state.steps,
     resources: state.resources,
     snoozes: state.snoozes,

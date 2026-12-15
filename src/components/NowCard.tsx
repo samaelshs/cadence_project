@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { CantNowReason, Resource } from "@/domain/types";
+import type { CantNowReason, Obligation, Resource, Step, Track } from "@/domain/types";
 import type { Suggestion } from "@/engine/dispatch";
 
 const LOAD_LABEL = { heavy: "Heavy", medium: "Medium", light: "Light", physical: "Physical" };
@@ -104,14 +104,9 @@ export function NowCard(props: {
   );
 }
 
-function CantNowPanel(props: {
-  s: Suggestion;
-  resources: Resource[];
-  onPick: (r: CantNowReason) => void;
-}) {
+function CantNowPanel(props: { s: Suggestion; resources: Resource[]; onPick: (r: CantNowReason) => void }) {
   const needed = props.resources.filter((r) => props.s.step.resources.includes(r.id));
-  const btn =
-    "rounded-lg border border-zinc-700 px-3 py-2 text-left text-sm hover:bg-zinc-800";
+  const btn = "rounded-lg border border-zinc-700 px-3 py-2 text-left text-sm hover:bg-zinc-800";
 
   return (
     <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -135,6 +130,13 @@ function CantNowPanel(props: {
       >
         <b>Not this one</b>
         <div className="text-zinc-400">Snooze it for 2 h, no penalty</div>
+      </button>
+      <button
+        className={btn}
+        onClick={() => props.onPick({ kind: "not_this_track", trackId: props.s.track.id, forMinutes: 120 })}
+      >
+        <b>Nothing from {props.s.track.name} now</b>
+        <div className="text-zinc-400">Snooze the whole track for 2 h</div>
       </button>
       <div className={`${btn} hover:bg-transparent`}>
         <b>Short on time</b>
@@ -188,6 +190,99 @@ export function Drawer(props: { items: Suggestion[]; onStart: (stepId: string) =
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Start any task yourself, whatever the suggestion says: for when you know
+ * what you can do right now (away from the laptop, a tablet by the fire)
+ * and the dispatcher doesn't. Shows every open task that isn't waiting on
+ * an earlier one, by track; snoozes, energy windows and start dates don't
+ * hide anything here.
+ */
+export function PickYourself(props: {
+  tracks: Track[];
+  obligations: Obligation[];
+  steps: Step[];
+  today: string;
+  onStart: (stepId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [trackId, setTrackId] = useState<string | null>(null);
+
+  const done = new Set(props.steps.filter((s) => s.status === "done").map((s) => s.id));
+  const obs = new Map(props.obligations.filter((o) => o.status === "active").map((o) => [o.id, o]));
+  const startable = props.steps.filter(
+    (s) => s.status !== "done" && obs.has(s.obligationId) && s.blockedBy.every((b) => done.has(b)),
+  );
+  const groups = props.tracks
+    .filter((t) => !t.archived)
+    .map((t) => ({ track: t, steps: startable.filter((s) => obs.get(s.obligationId)!.trackId === t.id) }))
+    .filter((g) => g.steps.length > 0);
+  if (groups.length === 0) return null;
+
+  const picked = groups.find((g) => g.track.id === trackId);
+
+  return (
+    <section>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full rounded-lg border border-zinc-800 px-4 py-2 text-left text-sm text-zinc-300 hover:bg-zinc-900"
+      >
+        {open ? "▾" : "▸"} Choose a task yourself
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {groups.map((g) => (
+              <button
+                key={g.track.id}
+                onClick={() => setTrackId(g.track.id === trackId ? null : g.track.id)}
+                aria-pressed={g.track.id === trackId}
+                className={`rounded-full px-3 py-1 text-sm ${
+                  g.track.id === trackId
+                    ? "bg-zinc-200 text-zinc-900"
+                    : "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                }`}
+              >
+                {g.track.name} <span className="opacity-60">{g.steps.length}</span>
+              </button>
+            ))}
+          </div>
+          {picked && (
+            <ul className="space-y-2">
+              {picked.steps.map((s) => {
+                const o = obs.get(s.obligationId)!;
+                const early = o.startDate > props.today;
+                return (
+                  <li key={s.id} className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-medium">{s.title}</div>
+                        <div className="mt-1 text-xs text-zinc-400">
+                          {o.title} · {LOAD_LABEL[s.load]} · {s.minutes} min
+                          {s.status === "doing" && " · in progress"}
+                        </div>
+                        {early && (
+                          <div className="mt-1 text-xs text-amber-300/80">Planned to start {o.startDate}</div>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => props.onStart(s.id)}
+                        className="shrink-0 rounded-lg bg-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-600"
+                      >
+                        Start
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       )}
     </section>
   );

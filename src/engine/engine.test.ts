@@ -17,7 +17,7 @@ import {
   type DispatchInput,
 } from "./dispatch";
 import { computePace, siblingLag } from "./pacing";
-import { computeSlack, drivingDeadline } from "./slack";
+import { computeSlack, creditFinished, drivingDeadline } from "./slack";
 import { capacityBetween, currentWindow, parseClock, toLocal } from "./time";
 
 // ---------- fixture: a small, fake version of a real semester ----------
@@ -254,6 +254,44 @@ describe("can't now", () => {
     const r = dispatch(base({ snoozes: s1.snoozes }));
     expect(r.now?.step.id).not.toBe("stage5");
     expect(r.ranked.find((s) => s.step.id === "stage5")).toBeUndefined();
+  });
+
+  it("nothing from this track snoozes every step of it, and only for a while", () => {
+    const s1 = applyCantNow(s0, { kind: "not_this_track", trackId: "study", forMinutes: 120 }, "2026-12-15T14:00:00+02:00");
+    const r = dispatch(base({ snoozes: s1.snoozes }));
+    expect(r.ranked.some((s) => s.track.id === "study")).toBe(false);
+    expect(r.ranked.some((s) => s.track.id === "thesis")).toBe(true);
+    const later = dispatch(base({ snoozes: s1.snoozes, instant: "2026-12-15T16:30:00+02:00" }));
+    expect(later.ranked.some((s) => s.track.id === "study")).toBe(true);
+  });
+});
+
+describe("start dates and finished parts", () => {
+  it("a part isn't suggested before its start date", () => {
+    const future = obligations.map((o) => (o.id === "proj" ? { ...o, startDate: "2027-02-06" } : o));
+    const r = dispatch(base({ obligations: future }));
+    expect(r.ranked.some((s) => s.obligation.id === "proj")).toBe(false);
+    const onTheDay = dispatch(base({ obligations: future, today: "2027-02-06" }));
+    expect(onTheDay.ranked.some((s) => s.obligation.id === "proj")).toBe(true);
+  });
+
+  it("a part with every step done counts as complete, however few hours were logged", () => {
+    const done = steps.map((s) => (s.obligationId === "proj" ? { ...s, status: "done" as const } : s));
+    const credited = creditFinished(
+      obligations.map((o) => (o.id === "proj" ? { ...o, doneHours: 1.4 } : o)),
+      done,
+    );
+    expect(credited.find((o) => o.id === "proj")!.doneHours).toBe(4);
+    // Open steps, or no steps at all: hours stay as logged.
+    expect(credited.find((o) => o.id === "build")!.doneHours).toBe(0);
+    const noSteps = creditFinished([ob({ id: "x", trackId: "thesis", doneHours: 2 })], done);
+    expect(noSteps[0].doneHours).toBe(2);
+    // Hours above the estimate aren't cut.
+    const over = creditFinished(
+      obligations.map((o) => (o.id === "proj" ? { ...o, doneHours: 5 } : o)),
+      done,
+    );
+    expect(over.find((o) => o.id === "proj")!.doneHours).toBe(5);
   });
 });
 

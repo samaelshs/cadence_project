@@ -4,6 +4,7 @@ import type {
   DeadlineKind,
   ISODate,
   Obligation,
+  Step,
 } from "@/domain/types";
 import { addDays, capacityBetween, capacityOn, daysBetween } from "./time";
 
@@ -23,6 +24,26 @@ export function drivingDeadline(o: Obligation): Deadline | undefined {
   return [...o.deadlines].sort(
     (a, b) => a.date.localeCompare(b.date) || KIND_RANK[a.kind] - KIND_RANK[b.kind],
   )[0];
+}
+
+/**
+ * Obligations with work credited by finished steps: a part whose steps are
+ * all done counts as complete, even if the hours logged fall short of the
+ * estimate (finishing early is common: estimates are rough). Logged hours
+ * above the estimate stay as they are.
+ */
+export function creditFinished(obligations: Obligation[], steps: Step[]): Obligation[] {
+  const open = new Set<string>();
+  const any = new Set<string>();
+  for (const s of steps) {
+    any.add(s.obligationId);
+    if (s.status !== "done") open.add(s.obligationId);
+  }
+  return obligations.map((o) =>
+    any.has(o.id) && !open.has(o.id) && o.doneHours < o.estimateHours
+      ? { ...o, doneHours: o.estimateHours }
+      : o,
+  );
 }
 
 export function remainingHours(o: Obligation): number {
