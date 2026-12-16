@@ -1,5 +1,6 @@
 import type { EnergyWindow, ISODate, ISODateTime } from "@/domain/types";
-import { addDays, currentWindow, parseClock, toLocal } from "@/engine/time";
+import { addDays, currentWindow, isSleep, parseClock, toLocal } from "@/engine/time";
+import { liveWindows } from "./focus";
 import type { AppState } from "./state";
 
 /**
@@ -73,7 +74,7 @@ export function waterToday(state: AppState, instant: ISODateTime) {
  * of the first window that allows nothing (sleep). 0 if there's none.
  */
 function wakeMinute(windows: EnergyWindow[], dayStart: number): number {
-  const sleep = windows.find((w) => w.allowed.length === 0);
+  const sleep = windows.find(isSleep);
   return sleep ? (parseClock(sleep.end) - dayStart + 1440) % 1440 : 0;
 }
 
@@ -90,8 +91,8 @@ export function waterNudge(
   if (!h.enabled || !(h.intervalMinutes >= 15)) return undefined;
   const tz = state.settings.timeZone;
   const { minutes } = toLocal(new Date(instant), tz);
-  const w = currentWindow(state.settings.windows, minutes);
-  if (!w || w.allowed.length === 0) return undefined; // asleep
+  const w = currentWindow(liveWindows(state, instant), minutes);
+  if (!w || isSleep(w)) return undefined; // asleep
 
   const dayStart = parseClock(h.dayStartsAt);
   const now = waterDay(instant, tz, h.dayStartsAt);

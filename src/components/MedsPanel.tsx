@@ -13,6 +13,7 @@ import {
   type Medication,
 } from "@/data/meds";
 import { addDays, parseClock } from "@/engine/time";
+import { localToISO } from "@/data/appointments";
 
 const card = "rounded-xl border border-zinc-800 bg-zinc-900/60 p-4";
 const h3 = "mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-400";
@@ -141,12 +142,13 @@ export function MedsPanel({
                   <span className={takenAt ? "text-zinc-400" : ""}>{m.name}</span>
                   {m.dose && <span className="text-zinc-500"> · {m.dose}</span>}
                   {m.optional && <span className="ml-1 text-[11px] text-zinc-500">(optional)</span>}
+                  {m.focusAnchor && <span className="ml-1 text-[11px] text-sky-400">times your peaks</span>}
                   {m.notes && <span className="block text-xs text-zinc-500">{m.notes}</span>}
                 </span>
                 <span className="shrink-0 text-right text-xs">
                   {takenAt ? (
                     <>
-                      <span className="text-emerald-400">taken {clock(takenAt)}</span>{" "}
+                      <DoseTime med={m} date={today} takenAt={takenAt} tz={tz} instant={instant} />{" "}
                       <button
                         onClick={() => take([m.id], null)}
                         className="text-zinc-500 underline hover:text-zinc-300"
@@ -232,6 +234,68 @@ export function MedsPanel({
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * "taken 12:10", tappable to correct the time (logged late, or taken earlier
+ * than ticked). For the focus medication this moves the day's peaks.
+ */
+export function DoseTime(props: {
+  med: Medication;
+  date: ISODate;
+  takenAt: string;
+  tz: string;
+  instant: string;
+  label?: string;
+}) {
+  const fmt = (iso: string) =>
+    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: props.tz }).format(
+      Date.parse(iso),
+    );
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(fmt(props.takenAt));
+  const [error, setError] = useState<string | null>(null);
+  if (!editing)
+    return (
+      <button
+        onClick={() => {
+          setValue(fmt(props.takenAt));
+          setError(null);
+          setEditing(true);
+        }}
+        title="Tap to correct the time"
+        className="text-emerald-400 underline decoration-dotted underline-offset-2 hover:text-emerald-300"
+      >
+        {props.label ?? "taken"} {fmt(props.takenAt)}
+      </button>
+    );
+  return (
+    <form
+      className="inline-flex items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!/^\d{2}:\d{2}$/.test(value)) return;
+        const at = localToISO(props.date, value, props.tz);
+        if (Date.parse(at) > Date.parse(props.instant) + 60_000) return setError("not in the future");
+        dispatch({ type: "setDoseTime", id: props.med.id, date: props.date, at });
+        setEditing(false);
+      }}
+    >
+      <input
+        type="time"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        aria-label={`When you took ${props.med.name}`}
+        autoFocus
+        className="rounded border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-xs text-zinc-100"
+      />
+      <button className="rounded bg-sky-600 px-2 py-0.5 text-xs text-white">Save</button>
+      <button type="button" onClick={() => setEditing(false)} className="text-xs text-zinc-500 underline">
+        cancel
+      </button>
+      {error && <span className="text-xs text-amber-300">{error}</span>}
+    </form>
   );
 }
 
@@ -379,6 +443,44 @@ function MedForm({ med, today, onDone }: { med?: Medication; today: ISODate; onD
         <p className="text-[11px] text-zinc-500">
           Weekly: you also get a reminder at 19:00 the evening before.
         </p>
+      )}
+
+      {!m.optional && (
+        <div className="flex flex-col gap-1">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!m.focusAnchor}
+              onChange={(e) => set({ focusAnchor: e.target.checked || undefined })}
+              className="h-4 w-4"
+            />
+            Times my focus peaks (e.g. Concerta)
+          </label>
+          {m.focusAnchor && (
+            <>
+              <label className="flex items-center gap-2 text-xs text-zinc-400">
+                Peak 1 starts
+                <select
+                  className={input}
+                  value={m.onsetMinutes ?? 40}
+                  onChange={(e) => set({ onsetMinutes: Number(e.target.value) })}
+                >
+                  {[20, 30, 40, 45, 50, 60, 75, 90].map((n) => (
+                    <option key={n} value={n}>
+                      {n} min
+                    </option>
+                  ))}
+                </select>
+                after taking it
+              </label>
+              <p className="text-[11px] text-zinc-500">
+                Peak 1, the dip and peak 2 follow the time you mark it taken (correct it by tapping the time). Until
+                then they assume {m.time || "12:00"}. If it isn&apos;t logged you get a nudge then, 45 min and 2 h
+                later.
+              </p>
+            </>
+          )}
+        </div>
       )}
 
       <label className="flex flex-col gap-1 text-xs text-zinc-400">

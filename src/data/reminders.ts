@@ -1,12 +1,16 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack, creditFinished } from "@/engine/slack";
-import { addDays, currentWindow, daysBetween, parseClock, toLocal } from "@/engine/time";
+import { addDays, currentWindow, daysBetween, isSleep, parseClock, toLocal } from "@/engine/time";
+
+const clockOf = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(Date.parse(iso));
 import { endOf } from "./appointments";
 import { busyNow, effectiveCapacity } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
 import { todoDigestMinutes } from "./todos";
 import { dueDoses, scheduledOn } from "./meds";
 import { checklistFor } from "./checklist";
+import { FOCUS_NUDGES_MIN, focusDay, focusDoseNudge, liveWindows } from "./focus";
 import { scheduleGate } from "./schedule";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
@@ -52,10 +56,10 @@ const MAX_PER_TICK = 3;
 export function dueReminders(state: AppState, instant: string, alreadySent: Set<string>): Reminder[] {
   const tz = state.settings.timeZone;
   const { date: today, minutes } = toLocal(new Date(instant), tz);
-  const window = currentWindow(state.settings.windows, minutes);
+  const window = currentWindow(liveWindows(state, instant), minutes);
 
-  // Quiet hours: a window that allows nothing (e.g. screens off) sends nothing.
-  if (window && window.allowed.length === 0) return [];
+  // Quiet hours: sleep (a window that allows nothing and isn't marked awake) sends nothing.
+  if (window && isSleep(window)) return [];
 
   const inEvent = busyNow(state, instant);
   const out: Reminder[] = [];
@@ -97,6 +101,26 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
       tag: `med:${today}:${g.time}`,
     });
   }
+  // The focus medication (Concerta) not logged yet: the peaks are timed from it.
+  const fd = focusDoseNudge(state, instant);
+  if (fd) {
+    const peak = focusDay(state, instant);
+    const name = fd.med.dose ? `${fd.med.name} (${fd.med.dose})` : fd.med.name;
+    const texts = [
+      [`Time for your ${fd.med.name}`, `${name}, planned for ${fd.planned}. Tap Taken when you've had it: peak 1 is timed from then.`],
+      [`Did you forget your ${fd.med.name}?`, `Not logged yet. Tap Taken if you've had it (you can correct the time in Cadence), or take it now.`],
+      [`Still no ${fd.med.name} logged`, `Peak 1 is still assumed from ${peak ? clockOf(peak.peakAt, tz) : "the planned time"}. Log it, or fix the time in Cadence if you took it earlier.`],
+    ];
+    add({
+      key: `focus-dose:${fd.day}:${FOCUS_NUDGES_MIN[fd.round]}`,
+      title: texts[fd.round][0],
+      body: texts[fd.round][1],
+      urgent: fd.round > 0,
+      dose: { ids: [fd.med.id], date: fd.day },
+      tag: `med:${fd.day}:focus`,
+    });
+  }
+
   // A weekly dose (one weekday only, e.g. an injection) is announced the evening before.
   if (minutes >= parseClock(APPOINTMENT_EVE_AT)) {
     const tomorrow = addDays(today, 1);

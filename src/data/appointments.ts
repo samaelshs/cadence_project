@@ -1,5 +1,5 @@
 import type { DeadlineKind, ISODate, ISODateTime } from "@/domain/types";
-import { addDays, capacityOn, currentWindow, daysBetween, parseClock, toLocal } from "@/engine/time";
+import { addDays, capacityOn, currentWindow, daysBetween, isSleep, parseClock, toLocal } from "@/engine/time";
 import { effectiveCapacity, eventsOn, type CalendarEvent } from "./calendar";
 import type { AppState } from "./state";
 
@@ -139,7 +139,7 @@ export function checkSlot(
   for (let m = 0; m < slot.durationMinutes; m += 15) {
     const w = currentWindow(state.settings.windows, (minutes + m) % 1440);
     if (!w) continue;
-    if (w.allowed.length === 0) asleep = true;
+    if (isSleep(w)) asleep = true;
     if (!windows.some((x) => x.label === w.label))
       windows.push({ label: w.label, focus: w.allowed.includes("heavy") || w.allowed.includes("medium") });
   }

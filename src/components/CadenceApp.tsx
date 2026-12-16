@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Seed } from "@/domain/types";
 import { effectiveCapacity } from "@/data/calendar";
 import { scheduleGate } from "@/data/schedule";
+import { focusDay, focusMed, liveWindows } from "@/data/focus";
 import { checklistFor, nextOrder } from "@/data/checklist";
 import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
 import { dispatch, reset, useCadence } from "@/data/store";
@@ -54,6 +55,9 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
 
   const pause = breakDue(state, instant);
   const gate = scheduleGate(state, instant);
+  const fd = focusDay(state, instant);
+  const fmed = focusMed(state);
+  const focus = fd && fmed ? { ...fd, med: fmed } : undefined;
   const start = (stepId: string) => dispatch({ type: "startSession", stepId, instant });
 
   return (
@@ -78,7 +82,13 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
             ))}
           </nav>
           <span>
-            {fmtHM(clock.minutes)} · <WindowInfo windows={state.settings.windows} minutes={clock.minutes} />
+            {fmtHM(clock.minutes)} · <WindowInfo
+              windows={liveWindows(state, instant)}
+              minutes={clock.minutes}
+              focus={focus}
+              tz={tz}
+              instant={instant}
+            />
           </span>
           <CapacityInfo slack={slack} obligations={credited} />
         </div>
@@ -201,7 +211,9 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
             ) : (
               <>
                 <section className="rounded-2xl border border-zinc-800 p-6 text-zinc-300">
-                  {result.window && result.window.allowed.length === 0
+                  {result.window?.awake && focus
+                    ? `${result.window.label}: bathroom, breakfast, the rest of your meds. Peak 1 starts at ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(Date.parse(focus.peakAt))}.`
+                    : result.window && result.window.allowed.length === 0 && !result.window.awake
                     ? `${result.window.label}: nothing is scheduled now. Rest is part of the plan.`
                     : gate.next && gate.freeMinutes !== undefined
                       ? `About ${gate.freeMinutes} min until you need to get ready for ${gate.next.title}, and nothing open is that short. Take a gap task or choose a task yourself.`

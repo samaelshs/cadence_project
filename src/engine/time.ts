@@ -53,6 +53,9 @@ export function parseClock(hhmm: string): number {
   return h * 60 + m;
 }
 
+/** Sleep / quiet hours: no work allowed and not marked awake. */
+export const isSleep = (w: EnergyWindow) => w.allowed.length === 0 && !w.awake;
+
 /** The energy window containing `minutes` (since local midnight), if any. */
 export function currentWindow(
   windows: EnergyWindow[],

@@ -8,6 +8,7 @@ import type { Change } from "./capture-schema";
 import { todoBuckets } from "./todos";
 import { checklistFor } from "./checklist";
 import { describeClashes, findClashes, scheduleGate, type Clash } from "./schedule";
+import { focusDay, focusMed } from "./focus";
 import { reduce, toDispatchInput, type Action, type AppState } from "./state";
 
 /**
@@ -39,6 +40,12 @@ export function captureContext(state: AppState, instant: ISODateTime): string {
   L.push(
     `Now: ${weekday} ${today} ${hhmm(minutes)} (${tz}). Energy window: ${result.window?.label ?? "none"}.`,
   );
+  const fd = focusDay(state, instant);
+  const fm = focusMed(state);
+  if (fd && fm)
+    L.push(
+      `${fm.name} (times the focus peaks): ${fd.takenAt ? `taken ${local(fd.takenAt)}` : `not logged yet, assuming ${local(fd.doseAt)}`}; peak 1 from ${local(fd.peakAt)}. Today's windows: ${fd.windows.map((w) => `${w.label} ${w.start}–${w.end}`).join(", ")}.`,
+    );
   const gate = scheduleGate(state, instant);
   if (gate.busy)
     L.push(`Right now: ${gate.busy.kind === "busy" ? "marked busy" : gate.busy.kind === "leaving" ? "on the way to" : "in"} "${gate.busy.title}" until ${local(gate.busy.until)}; no task suggestions until then.`);
