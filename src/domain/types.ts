@@ -173,6 +173,8 @@ export interface Routine {
   order: number;
   /** Weekdays it applies to (0 = Sunday). Every day if omitted. */
   days?: number[];
+  /** Only on this date (a one-day checklist item added in the app). */
+  date?: ISODate;
 }
 
 export interface Settings {

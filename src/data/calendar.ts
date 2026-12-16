@@ -57,7 +57,7 @@ export const travelMinutesOf = (state: AppState) =>
 /** Windows that count as focus time: those allowing heavy or medium work. */
 const isFocus = (w: EnergyWindow) => w.allowed.includes("heavy") || w.allowed.includes("medium");
 
-type Span = [number, number]; // minutes of the local day, [start, end)
+export type Span = [number, number]; // minutes of the local day, [start, end)
 
 function windowSpans(windows: EnergyWindow[]): Span[] {
   return windows.filter(isFocus).flatMap((w): Span[] => {
@@ -72,9 +72,9 @@ function windowSpans(windows: EnergyWindow[]): Span[] {
   });
 }
 
-const total = (spans: Span[]) => spans.reduce((sum, [s, e]) => sum + e - s, 0);
+export const total = (spans: Span[]) => spans.reduce((sum, [s, e]) => sum + e - s, 0);
 
-function union(spans: Span[]): Span[] {
+export function union(spans: Span[]): Span[] {
   const sorted = [...spans].sort((a, b) => a[0] - b[0]);
   const out: Span[] = [];
   for (const [s, e] of sorted) {
@@ -97,7 +97,7 @@ function intersect(a: Span[], b: Span[]): Span[] {
 }
 
 /** Busy spans per local date, from timed events (all-day events don't count). */
-function busyByDate(events: CalendarEvent[], timeZone: string, pad: number): Map<ISODate, Span[]> {
+export function busyByDate(events: CalendarEvent[], timeZone: string, pad: number): Map<ISODate, Span[]> {
   const out = new Map<ISODate, Span[]>();
   const add = (date: ISODate, span: Span) => out.set(date, [...(out.get(date) ?? []), span]);
   for (const ev of events) {
@@ -125,7 +125,12 @@ export function busyShare(state: AppState): Map<ISODate, { share: number; busyMi
   const focusTotal = total(focus);
   const out = new Map<ISODate, { share: number; busyMinutes: number }>();
   if (!focusTotal) return out;
-  for (const [date, spans] of busyByDate(events, state.settings.timeZone, travelMinutesOf(state))) {
+  const byDate = busyByDate(events, state.settings.timeZone, travelMinutesOf(state));
+  // "Busy now" blocks (chores that came up) take focus time too, with no travel around them.
+  const blocks = (state.busy ?? []).map((b) => ({ start: b.start, end: b.end, title: "Busy" }));
+  for (const [date, spans] of busyByDate(blocks, state.settings.timeZone, 0))
+    byDate.set(date, [...(byDate.get(date) ?? []), ...spans]);
+  for (const [date, spans] of byDate) {
     const busy = total(intersect(union(spans), focus));
     if (busy > 0) out.set(date, { share: Math.min(1, busy / focusTotal), busyMinutes: busy });
   }
@@ -139,7 +144,12 @@ export function busyShare(state: AppState): Map<ISODate, { share: number; busyMi
  */
 export function effectiveCapacity(state: AppState): CapacityConfig {
   const base = state.settings.capacity;
-  if (!state.calendar?.events.length && !state.appointments?.some((a) => a.status === "planned")) return base;
+  if (
+    !state.calendar?.events.length &&
+    !state.appointments?.some((a) => a.status === "planned") &&
+    !state.busy?.length
+  )
+    return base;
   const overrides = { ...base.overrides };
   for (const [date, { share }] of busyShare(state)) {
     if (date in base.overrides) continue;

@@ -7,6 +7,7 @@ import { addFeed, listFeeds, refreshNow, removeFeed, type FeedRow } from "@/data
 import type { AppState } from "@/data/state";
 import { dispatch, syncNow, useSyncStatus } from "@/data/store";
 import { capacityOn } from "@/engine/time";
+import { eventKey } from "@/data/schedule";
 
 const card = "rounded-xl border border-zinc-800 bg-zinc-900/60 p-4";
 const h3 = "mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-400";
@@ -47,19 +48,58 @@ export function CalendarPanel(props: {
         <p className="text-sm text-zinc-500">Nothing in the calendar today.</p>
       ) : (
         <ul className="space-y-1 text-sm">
-          {events.map((e, i) => (
-            <li
-              key={i}
-              className={`flex gap-2 ${e === now ? "font-medium text-sky-300" : ""} ${
-                !e.allDay && Date.parse(e.end) <= Date.parse(instant) ? "text-zinc-500" : ""
-              }`}
-            >
-              <span className="w-24 shrink-0 tabular-nums text-zinc-400">
-                {e.allDay ? "all day" : `${fmt(e.start)}–${fmt(e.end)}`}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{e.title}</span>
-            </li>
-          ))}
+          {events.map((e, i) => {
+            const past = !e.allDay && Date.parse(e.end) <= Date.parse(instant);
+            const key = eventKey(e);
+            const mark = state.eventMarks?.[key];
+            const set = (m: "done" | "missed" | null) => dispatch({ type: "setEventMark", key, mark: m });
+            return (
+              <li
+                key={i}
+                className={`flex items-center gap-2 ${e === now ? "font-medium text-sky-300" : ""} ${
+                  mark === "done" ? "text-zinc-500" : past && !mark ? "text-zinc-400" : ""
+                }`}
+              >
+                <span className="w-24 shrink-0 tabular-nums text-zinc-400">
+                  {e.allDay ? "all day" : `${fmt(e.start)}–${fmt(e.end)}`}
+                </span>
+                <span className={`min-w-0 flex-1 truncate ${mark === "done" ? "line-through" : ""}`}>
+                  {e.title}
+                  {mark === "missed" && <span className="ml-1 text-xs text-amber-300">· not done</span>}
+                </span>
+                {past && (
+                  <span className="flex shrink-0 gap-1" role="group" aria-label={`${e.title}: done or not`}>
+                    <button
+                      onClick={() => set(mark === "done" ? null : "done")}
+                      aria-pressed={mark === "done"}
+                      aria-label={`Done: ${e.title}`}
+                      title="Done"
+                      className={`h-6 w-6 rounded border text-xs ${
+                        mark === "done"
+                          ? "border-emerald-500 bg-emerald-500 text-zinc-900"
+                          : "border-zinc-700 text-zinc-500 hover:border-emerald-400"
+                      }`}
+                    >
+                      ✓
+                    </button>
+                    <button
+                      onClick={() => set(mark === "missed" ? null : "missed")}
+                      aria-pressed={mark === "missed"}
+                      aria-label={`Not done: ${e.title}`}
+                      title="Not done"
+                      className={`h-6 w-6 rounded border text-xs ${
+                        mark === "missed"
+                          ? "border-amber-400 bg-amber-400 text-zinc-900"
+                          : "border-zinc-700 text-zinc-500 hover:border-amber-400"
+                      }`}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {connected && share && (

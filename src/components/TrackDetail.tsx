@@ -30,7 +30,8 @@ export function TrackDetail(props: {
         <h3 className="text-sm font-semibold">
           {track.name}{" "}
           <span className="font-normal text-zinc-400">
-            {Math.round(b.fraction * 100)}% · {hours(b.doneHours)} of {hours(b.estimateHours)}
+            {b.fraction >= 1 ? "✓ complete" : `${Math.round(b.fraction * 100)}%`} · {hours(b.doneHours)} of{" "}
+            {hours(b.estimateHours)}
           </span>
         </h3>
         <button onClick={props.onClose} className="text-xs text-zinc-400 underline hover:text-zinc-200">

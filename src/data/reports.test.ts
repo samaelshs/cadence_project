@@ -158,16 +158,17 @@ describe("academic report", () => {
 
   it("labels each obligation and sorts by deadline", () => {
     const feasible = { ...s, obligations: s.obligations.filter((o) => o.id !== "huge") };
+    // "behind": 54 % of its time gone and ~5 h behind pace → red.
     expect(academicReport(feasible, T, all).map((r) => [r.id, r.status])).toEqual([
-      ["behind", "behind"],
+      ["behind", "at-risk"],
       ["fine", "on-track"],
       ["other-sem", "on-track"],
     ]);
-    // Deadlines share one pool of capacity: an impossible item puts the
-    // whole plan at risk, as the engine's slack says.
+    // Colour is about each item's own pace: an impossible item elsewhere in
+    // the plan no longer turns everything red (the header says "over capacity").
     const rows = academicReport(s, T, all);
     expect(rows[0]).toMatchObject({ id: "huge", status: "at-risk" });
-    expect(rows.every((r) => r.status === "at-risk")).toBe(true);
+    expect(rows.find((r) => r.id === "fine")?.status).toBe("on-track");
     const behind = rows.find((r) => r.id === "behind")!;
     expect(behind.expectedFraction).toBeGreaterThan(0.3);
     expect(behind.deadline?.daysLeft).toBe(37);
@@ -180,6 +181,19 @@ describe("academic report", () => {
     expect(academicReport(s, T, { ...all, semester: "none" }).map((r) => r.id)).toEqual(["other-sem"]);
     expect(academicReport(s, T, { ...all, withinDays: 14 }).map((r) => r.id)).toEqual(["huge"]);
     expect(academicReport(s, T, { ...all, showClosed: true }).map((r) => r.id)).toContain("closed");
+  });
+
+  it("orange when over 2 h behind, yellow only after a quarter of the time, done at 100 %", () => {
+    // 60 days, 10 days gone (17 %): 3 h behind is orange, 1.8 h is not yet yellow.
+    const young = (doneHours: number, estimateHours: number) =>
+      ob({ id: "y", doneHours, estimateHours, startDate: "2026-12-04", deadlines: [{ kind: "soft", date: "2027-02-02" }] });
+    const st = (o: Obligation) => academicReport({ ...s, obligations: [o] }, T, all)[0].status;
+    expect(st(young(0, 18))).toBe("behind");
+    expect(st(young(0, 11))).toBe("on-track");
+    // 54 % gone: 1.8 h behind is yellow… (5 h estimate, expected ~2.7, done 0.9)
+    expect(st(ob({ id: "m", estimateHours: 5, doneHours: 0.9 }))).toBe("slipping");
+    // …and complete is done, however the dates look.
+    expect(st(ob({ id: "c", estimateHours: 5, doneHours: 5 }))).toBe("done");
   });
 
   it("a paused obligation with no estimate is paused, not done", () => {

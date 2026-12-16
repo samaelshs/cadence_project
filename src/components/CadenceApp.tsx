@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import type { Seed } from "@/domain/types";
-import { busyNow, effectiveCapacity } from "@/data/calendar";
+import { effectiveCapacity } from "@/data/calendar";
+import { scheduleGate } from "@/data/schedule";
+import { checklistFor, nextOrder } from "@/data/checklist";
 import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
 import { dispatch, reset, useCadence } from "@/data/store";
 import { companionFor, dispatch as rank } from "@/engine/dispatch";
@@ -21,6 +23,7 @@ import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
 import { MedsPanel } from "./MedsPanel";
 import { TrackRail } from "./TrackRail";
+import { BusyButton, CapacityInfo, NextUp, PausedCard, WindowInfo } from "./Schedule";
 import { useClock } from "./useClock";
 
 const fmtHM = (minutes: number) =>
@@ -41,7 +44,6 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
   const capacity = effectiveCapacity(state);
   const credited = creditFinished(state.obligations, state.steps);
   const slack = computeSlack(credited, capacity, clock.today);
-  const spare = Math.min(...[...slack.values()].map((s) => s.slackHours));
   const constraints = activeConstraints(state, clock.today);
   const tz = state.settings.timeZone;
   const { instant, today } = clock;
@@ -51,7 +53,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
   const activeOb = activeStep && state.obligations.find((o) => o.id === activeStep.obligationId);
 
   const pause = breakDue(state, instant);
-  const inEvent = busyNow(state, instant);
+  const gate = scheduleGate(state, instant);
   const start = (stepId: string) => dispatch({ type: "startSession", stepId, instant });
 
   return (
@@ -76,15 +78,9 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
             ))}
           </nav>
           <span>
-            {fmtHM(clock.minutes)} · <b className="text-zinc-200">{result.window?.label ?? "no window"}</b>
+            {fmtHM(clock.minutes)} · <WindowInfo windows={state.settings.windows} minutes={clock.minutes} />
           </span>
-          {Number.isFinite(spare) && (
-            <span className={spare < 0 ? "text-rose-300" : spare < 8 ? "text-amber-300" : ""}>
-              {spare < 0
-                ? `over capacity by ${(-spare).toFixed(1)} h`
-                : `${spare.toFixed(1)} h spare in the plan`}
-            </span>
-          )}
+          <CapacityInfo slack={slack} obligations={credited} />
         </div>
       </header>
 
@@ -169,19 +165,21 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
                   Skip break
                 </button>
               </section>
+            ) : gate.paused ? (
+              <>
+                <PausedCard gate={gate} tz={tz} />
+                {gate.busy?.kind !== "busy" && <BusyButton instant={instant} />}
+                <PickYourself
+                  tracks={state.tracks}
+                  obligations={state.obligations}
+                  steps={state.steps}
+                  today={today}
+                  onStart={start}
+                />
+              </>
             ) : result.now ? (
               <>
-                {inEvent && (
-                  <div className="rounded-lg border border-sky-900 bg-sky-950/40 px-3 py-2 text-sm text-sky-200">
-                    In your calendar now: <b>{inEvent.title}</b> until{" "}
-                    {new Intl.DateTimeFormat("en-GB", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      timeZone: tz,
-                    }).format(Date.parse(inEvent.end))}
-                    . The suggestion is for after.
-                  </div>
-                )}
+                <NextUp gate={gate} tz={tz} />
                 <NowCard
                   s={result.now}
                   resources={state.resources}
@@ -191,6 +189,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
                   }
                 />
                 <Drawer items={result.alternatives} onStart={start} />
+                <BusyButton instant={instant} />
                 <PickYourself
                   tracks={state.tracks}
                   obligations={state.obligations}
@@ -204,8 +203,11 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
                 <section className="rounded-2xl border border-zinc-800 p-6 text-zinc-300">
                   {result.window && result.window.allowed.length === 0
                     ? `${result.window.label}: nothing is scheduled now. Rest is part of the plan.`
-                    : "Nothing fits right now. Take a gap task, clear the filters above, or choose a task yourself."}
+                    : gate.next && gate.freeMinutes !== undefined
+                      ? `About ${gate.freeMinutes} min until you need to get ready for ${gate.next.title}, and nothing open is that short. Take a gap task or choose a task yourself.`
+                      : "Nothing fits right now. Take a gap task, clear the filters above, or choose a task yourself."}
                 </section>
+                <BusyButton instant={instant} />
                 <PickYourself
                   tracks={state.tracks}
                   obligations={state.obligations}
@@ -228,10 +230,23 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
             <TodosPanel state={state} today={today} />
             <AppointmentsPanel state={state} instant={instant} onOpen={() => setView("appointments")} />
             <Routines
-              routines={state.routines}
+              routines={checklistFor(state, today)}
               done={state.routineLog[today] ?? []}
               today={today}
               onSet={(id, done) => dispatch({ type: "setRoutine", id, today, done })}
+              onAdd={(r) =>
+                dispatch({
+                  type: "upsertMyRoutine",
+                  routine: {
+                    id: `r-${crypto.randomUUID().slice(0, 8)}`,
+                    title: r.title,
+                    order: nextOrder(state),
+                    ...(r.time ? { time: r.time } : {}),
+                    ...(r.once ? { date: today } : {}),
+                  },
+                })
+              }
+              onRemove={(id) => dispatch({ type: "removeRoutine", id })}
             />
             <Hydration state={state} instant={instant} />
             <Fillers
