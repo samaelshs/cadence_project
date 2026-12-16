@@ -243,3 +243,14 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 3. **Two measures of progress**: hours logged and work finished are different questions. Derive the display from both instead of overwriting the logged hours.
 4. **Silent failure**: the database reported "succeeded" because it only queued the HTTP call; the real status sat in another table. Check the outcome, not that the job ran.
 
+---
+
+## 2026-12-16 — "Reminders last checked"
+
+**Built**
+- `supabase/migrations/0005_tick_status.sql`, `src/data/tick-health.ts`: the tick records when it reached each account; the account bar shows it and turns amber after 35 minutes; 3 tests. The setup guide gained the cron check queries.
+
+**Concepts to learn**
+1. **Heartbeats**: a job that fails silently needs a "last seen" signal that someone looks at. No output is not evidence of health.
+2. **Thresholds with slack**: one missed run (a cold start) is normal; two in a row is a fault. Alert on the second.
+3. **Status data stays out of the main document**: writing "last ran" into the synced state would bump its revision every 15 minutes and clash with edits on the phone. A separate table keeps them apart.

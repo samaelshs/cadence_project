@@ -1,8 +1,8 @@
 # Cadence: changes from the first beta review (2026-12-16)
 
-Branch `feat/quick-capture`, **not committed**. 151 tests pass (29 new), typecheck and lint are clean. The full rationale is in `docs/decisions/0013-schedule-aware.md`; ADR 0010 is updated for Verse.
+Branch `feat/quick-capture`, **not committed**. 151 tests pass (29 new), typecheck and lint are clean. The full rationale is in `docs/decisions/0013-schedule-aware.md` and `docs/decisions/0014-focus-peaks.md`; ADR 0010 is updated for Verse.
 
-Checked in the browser: the busy card, the editable checklist, the energy-window legend, the "over capacity" explanation, and the new tile colours. **Not checked yet** (needs a signed-in device): Verse replies and threads, mic dictation on Android, ticking past calendar items, and push behaviour.
+Checked in the browser: the busy card, the editable checklist, the energy-window legend, the "over capacity" explanation, the new tile colours, and the Concerta flow (mark as focus medication, tick taken, correct the time to 13:00 → peak 1 13:40–18:10, peak 2 19:40–00:00 capped at screens off). **Not checked yet** (needs a signed-in device): Verse replies and threads, mic dictation on Android, ticking past calendar items, and push behaviour.
 
 ## What changed for the user
 
@@ -74,3 +74,15 @@ Changed:
   - New files: `src/data/focus.ts`, `src/data/focus.test.ts`, `docs/decisions/0014-focus-peaks.md`.
   - Also changed: `meds.ts`, `reminders.ts`, `hydration.ts`, `appointments.ts`, `time.ts` (`isSleep`), `state.ts`, `MedsPanel.tsx` (`DoseTime`, form option), `Schedule.tsx` (legend), `CadenceApp.tsx`.
 - **To do on the real account:** edit Concerta and tick "Times my focus peaks". If Concerta has a fixed time set, that time replaces the 12:00 default.
+- **Header popovers** (window legend, over capacity) are pinned inside the screen (`fixed`, max 80 % of the height, scrollable), so they don't run off the edge on narrow screens or phones.
+
+### Open choices (defaults chosen, easy to change)
+
+- **Screens-off leeway is 60 min** (`FOCUS_DEFAULTS.screensOffGraceMinutes`). The user's example was "20 min past → follow screens off"; anything under 60 min past ends peak 2 at screens off.
+- **Before the dose, light and physical tasks can still be suggested** (the seed's "pre-activation" rules). The user said there's generally little availability for tasks before Concerta. If no suggestions at all are wanted then, it's a one-line change: give the `pre` window `allowed: []` and `awake: true` in `focus.ts`.
+- **Window lengths** (onset 40 min, peak 1 4.5 h, dip 1.5 h, peak 2 4.5 h) are defaults in `FOCUS_DEFAULTS`. They can be overridden in `state.focusPlan`, but there's no settings screen for them yet (only the onset is editable, per medication).
+
+### Notes from testing
+
+- The test Concerta added on the local dev copy was marked "stop taking". It's only in that browser's local data, not the account.
+- The in-app browser can't register service workers, so it logs "An unknown error occurred when fetching the script". `/sw.js` itself loads fine (200), and none of these changes touch it.
