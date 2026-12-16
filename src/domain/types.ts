@@ -153,6 +153,12 @@ export interface EnergyWindow {
   allowed: LoadClass[];
   /** Loads that fit this window best. */
   preferred: LoadClass[];
+  /**
+   * Awake but no tasks (e.g. while medication kicks in): nothing is
+   * suggested, but reminders still go out. A window with no allowed loads
+   * and no `awake` is sleep (quiet hours).
+   */
+  awake?: boolean;
 }
 
 /** Hours of productive capacity per day, by weekday plus overrides. */

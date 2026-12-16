@@ -6,6 +6,9 @@ import { dispatch } from "@/data/store";
 import type { ScheduleGate } from "@/data/schedule";
 import type { SlackInfo } from "@/engine/slack";
 import { currentWindow } from "@/engine/time";
+import type { FocusDay } from "@/data/focus";
+import type { Medication } from "@/data/meds";
+import { DoseTime } from "./MedsPanel";
 
 const rid = () =>
   `b-${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join("")}`;
@@ -176,6 +179,7 @@ const LOAD_WORD: Record<LoadClass, string> = {
 };
 
 function describeWindow(w: EnergyWindow): string {
+  if (w.awake) return "Getting going: no tasks suggested; reminders still come.";
   if (w.allowed.length === 0) return "Rest: nothing is suggested and no reminders are sent.";
   const best = w.preferred.map((l) => LOAD_WORD[l]).join(" and ");
   const also = w.allowed.filter((l) => !w.preferred.includes(l)).map((l) => LOAD_WORD[l]);
@@ -183,10 +187,23 @@ function describeWindow(w: EnergyWindow): string {
 }
 
 /** The current window's name, tappable to see the whole day's windows and what each is for. */
-export function WindowInfo({ windows, minutes }: { windows: EnergyWindow[]; minutes: number }) {
+export function WindowInfo(props: {
+  windows: EnergyWindow[];
+  minutes: number;
+  focus?: FocusDay & { med: Medication };
+  tz: string;
+  instant: ISODateTime;
+}) {
+  const { windows, minutes, focus } = props;
   const [open, setOpen] = useState(false);
   const now = currentWindow(windows, minutes);
-  const sorted = [...windows].sort((a, b) => a.start.localeCompare(b.start));
+  // Day order: from waking (the end of sleep) round the clock.
+  const sleep = windows.find((w) => w.allowed.length === 0 && !w.awake);
+  const wake = sleep?.end ?? "00:00";
+  const sorted = [...windows].sort(
+    (a, b) => (a.start < wake ? "1" : "0").concat(a.start).localeCompare((b.start < wake ? "1" : "0").concat(b.start)),
+  );
+  const clock = clockIn(props.tz);
   return (
     <span className="relative">
       <button
@@ -197,11 +214,27 @@ export function WindowInfo({ windows, minutes }: { windows: EnergyWindow[]; minu
         {now ? `${now.label} (${now.start}–${now.end})` : "no window"}
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-80 rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-left text-sm shadow-xl">
+        <div className="fixed right-4 top-14 z-30 w-80 max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-left text-sm shadow-xl">
           <p className="mb-2 text-xs text-zinc-400">
             Your day is split into energy windows. Cadence only suggests work whose load fits the window you&apos;re
             in, and prefers the load the window is best for. The peaks are your highest-energy stretches.
           </p>
+          {focus && (
+            <p className="mb-2 rounded-lg bg-zinc-800/70 px-2 py-1.5 text-xs text-zinc-300">
+              {focus.takenAt ? (
+                <>
+                  Timed from {focus.med.name}:{" "}
+                  <DoseTime med={focus.med} date={focus.day} takenAt={focus.takenAt} tz={props.tz} instant={props.instant} />
+                  . Peak 1 from {clock(focus.peakAt)}.
+                </>
+              ) : (
+                <>
+                  {focus.med.name} not logged yet: assuming {clock(focus.doseAt)}, so peak 1 from {clock(focus.peakAt)}.
+                  Tick it in Medication when you take it.
+                </>
+              )}
+            </p>
+          )}
           <ul className="flex flex-col gap-1.5">
             {sorted.map((w) => (
               <li key={w.id} className={w.id === now?.id ? "text-sky-200" : "text-zinc-300"}>
@@ -247,7 +280,7 @@ export function CapacityInfo({ slack, obligations }: { slack: Map<string, SlackI
         {spare < 0 ? `over capacity by ${h(-spare)}` : `${h(spare)} spare in the plan`}
       </button>
       {open && (
-        <div className="absolute right-0 z-30 mt-2 w-80 rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-left text-sm text-zinc-300 shadow-xl">
+        <div className="fixed right-4 top-14 z-30 w-80 max-w-[calc(100vw-2rem)] max-h-[80vh] overflow-y-auto rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-left text-sm text-zinc-300 shadow-xl">
           <p>
             The tightest point in your plan is <b>{tight.deadline.date}</b>
             {title ? ` (${title})` : ""}. By then you have <b>{h(due)}</b> of estimated work left on everything due on

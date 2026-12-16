@@ -12,7 +12,8 @@ import type {
 } from "@/domain/types";
 import { setPrepDone, upsertAppointment, upsertDoctor, type Appointment, type Doctor } from "./appointments";
 import { deleteTodo, setTodoDone, upsertTodo, type Todo } from "./todos";
-import { setDoses, upsertMedication, type DoseLog, type Medication } from "./meds";
+import { setDoses, setDoseTime, upsertMedication, type DoseLog, type Medication } from "./meds";
+import { liveWindows, type FocusPlan } from "./focus";
 import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
@@ -71,6 +72,8 @@ export interface AppState extends Seed {
   myRoutines?: Routine[];
   /** Seed checklist items removed in the app. */
   hiddenRoutines?: string[];
+  /** Overrides for the dose-timed peaks (defaults in src/data/focus.ts). */
+  focusPlan?: Partial<FocusPlan>;
 }
 
 export interface ActiveSession {
@@ -213,7 +216,7 @@ export function toDispatchInput(
     steps: state.steps,
     resources: state.resources,
     snoozes: state.snoozes,
-    windows: state.settings.windows,
+    windows: liveWindows(state, now.instant),
     capacity: effectiveCapacity(state),
     lastTouched: state.lastTouched,
     constraints: { ...c, ...(maxMinutes !== undefined ? { maxMinutes } : {}) },
@@ -418,7 +421,8 @@ export type Action =
   | { type: "endBusy"; id: string; at: ISODateTime }
   | { type: "setEventMark"; key: string; mark: EventMark | null }
   | { type: "upsertMyRoutine"; routine: Routine }
-  | { type: "removeRoutine"; id: string };
+  | { type: "removeRoutine"; id: string }
+  | { type: "setDoseTime"; id: string; date: ISODate; at: ISODateTime };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -486,5 +490,7 @@ export function reduce(state: AppState, a: Action): AppState {
       return upsertMyRoutine(state, a.routine);
     case "removeRoutine":
       return removeRoutine(state, a.id);
+    case "setDoseTime":
+      return setDoseTime(state, a.id, a.date, a.at);
   }
 }

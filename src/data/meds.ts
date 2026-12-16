@@ -29,6 +29,10 @@ export interface Medication {
   archived?: boolean;
   /** First day it's tracked: earlier days show as "not tracked", never "missed". */
   since?: ISODate;
+  /** Times the focus peaks (Concerta): the day's energy windows follow when it's taken (ADR 0014). */
+  focusAnchor?: boolean;
+  /** For the focus medication: minutes from taking it to peak 1. Default 40. */
+  onsetMinutes?: number;
 }
 
 /** date → medication id → when it was taken (ISO instant). */
@@ -50,6 +54,8 @@ export function validateMedication(m: Medication): string[] {
     e.push("Repeat every 15–240 minutes");
   if (m.untilMinutes !== undefined && !(m.untilMinutes >= 30 && m.untilMinutes <= 720))
     e.push("Keep reminding for 30 minutes to 12 hours");
+  if (m.onsetMinutes !== undefined && !(m.onsetMinutes >= 0 && m.onsetMinutes <= 180))
+    e.push("Kicks in after 0–180 minutes");
   return e;
 }
 
@@ -62,13 +68,23 @@ export function upsertMedication(state: AppState, m: Medication): AppState {
     notes: m.notes?.trim() || undefined,
     days: m.days && m.days.length < 7 ? [...new Set(m.days)].sort() : undefined,
   };
-  const list = state.medications ?? [];
+  // Only one medication times the peaks.
+  const list = (state.medications ?? []).map((x) =>
+    clean.focusAnchor && x.id !== m.id && x.focusAnchor ? { ...x, focusAnchor: undefined } : x,
+  );
   return {
     ...state,
     medications: list.some((x) => x.id === m.id)
       ? list.map((x) => (x.id === m.id ? clean : x))
       : [...list, clean],
   };
+}
+
+/** Correct when a dose was taken (e.g. logged late). Only changes a dose already marked taken. */
+export function setDoseTime(state: AppState, id: string, date: ISODate, at: string): AppState {
+  const day = state.doseLog?.[date];
+  if (!day?.[id] || day[id] === at || Number.isNaN(Date.parse(at))) return state;
+  return { ...state, doseLog: { ...state.doseLog, [date]: { ...day, [id]: at } } };
 }
 
 /**
@@ -136,7 +152,8 @@ export function dueDoses(state: AppState, date: ISODate, minutes: number) {
   const log = state.doseLog?.[date] ?? {};
   const groups = new Map<string, { time: string; round: number; meds: Medication[] }>();
   for (const m of state.medications ?? []) {
-    if (m.optional || !m.time || !scheduledOn(m, date) || log[m.id]) continue;
+    // The focus medication has its own nudges (focus.ts), worded for it.
+    if (m.optional || m.focusAnchor || !m.time || !scheduledOn(m, date) || log[m.id]) continue;
     const since = minutes - parseClock(m.time);
     if (since < 0 || since >= (m.untilMinutes ?? MED_DEFAULTS.untilMinutes)) continue;
     const round = Math.floor(since / (m.repeatMinutes ?? MED_DEFAULTS.repeatMinutes));
