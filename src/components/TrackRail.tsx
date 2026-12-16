@@ -4,25 +4,37 @@ import { useState } from "react";
 import type { CapacityConfig, ISODate, Obligation, Track } from "@/domain/types";
 import type { AppState } from "@/data/state";
 import { TrackDetail } from "./TrackDetail";
-import { computePace } from "@/engine/pacing";
+import { paceLevel, type PaceLevel } from "@/engine/pacing";
 import type { SlackInfo } from "@/engine/slack";
 import { daysBetween } from "@/engine/time";
 
-type Health = "ok" | "watch" | "behind" | "frozen";
+/**
+ * Tile colour = the worst pace level among the track's open parts
+ * (engine/pacing.ts `paceLevel`): yellow, orange, red only once the time
+ * gone makes being behind matter. A track left untouched past its weekly
+ * quota is yellow too. All parts complete: done, never a warning colour.
+ */
+type Health = "done" | "ok" | "slipping" | "behind" | "late" | "frozen";
 
 const STYLE: Record<Health, string> = {
+  done: "border-emerald-800/50 bg-zinc-900/40",
   ok: "border-emerald-700/60 bg-emerald-950/40",
-  watch: "border-amber-600/70 bg-amber-950/40",
-  behind: "border-rose-600/80 bg-rose-950/50",
+  slipping: "border-yellow-500/70 bg-yellow-950/30",
+  behind: "border-orange-500/80 bg-orange-950/40",
+  late: "border-rose-600/80 bg-rose-950/50",
   frozen: "border-zinc-700 bg-zinc-900/40 opacity-60",
 };
 
 const DOT: Record<Health, string> = {
+  done: "bg-emerald-400",
   ok: "bg-emerald-400",
-  watch: "bg-amber-400",
-  behind: "bg-rose-400",
+  slipping: "bg-yellow-400",
+  behind: "bg-orange-400",
+  late: "bg-rose-400",
   frozen: "bg-zinc-500",
 };
+
+const RANK: Record<PaceLevel, number> = { done: 0, ok: 1, slipping: 2, behind: 3, late: 4 };
 
 /**
  * One tile per track, always in the same order (track.position).
@@ -49,22 +61,20 @@ export function TrackRail(props: {
       const done = obs.reduce((s, o) => s + Math.min(o.doneHours, o.estimateHours), 0);
       const pct = est > 0 ? Math.round((done / est) * 100) : 0;
 
-      const worstSlack = Math.min(...active.map((o) => props.slack.get(o.id)?.slackHours ?? Infinity));
-      const behindShare = Math.max(
-        0,
-        ...active.map((o) => {
-          const p = computePace(o, props.capacity, props.today);
-          return p && o.estimateHours > 0 ? p.behindHours / o.estimateHours : 0;
-        }),
-      );
+      const levels = active.map((o) => paceLevel(o, props.capacity, props.today).level);
+      const worst = levels.reduce<PaceLevel>((w, l) => (RANK[l] > RANK[w] ? l : w), "done");
       const last = props.lastTouched[track.id];
       const since = last ? daysBetween(last, props.today) : undefined;
-      const neglected = track.quotaPerWeek > 0 && since !== undefined && since > 7 / track.quotaPerWeek;
+      const open = levels.some((l) => l !== "done");
+      const neglected =
+        open && track.quotaPerWeek > 0 && since !== undefined && since > 7 / track.quotaPerWeek;
+      const complete = obs.length > 0 && obs.every((o) => o.status === "done" || o.status === "dropped" || (o.estimateHours > 0 && o.doneHours >= o.estimateHours));
 
-      let health: Health = "ok";
-      if (active.length === 0) health = "frozen";
-      else if (worstSlack < 0 || behindShare > 0.15) health = "behind";
-      else if (behindShare > 0.05 || neglected) health = "watch";
+      let health: Health;
+      if (complete || (active.length > 0 && !open)) health = "done";
+      else if (active.length === 0) health = "frozen";
+      else if (worst === "ok" && neglected) health = "slipping";
+      else health = worst === "done" ? "ok" : worst;
 
       return { track, pct, health, since };
     });
@@ -92,7 +102,9 @@ export function TrackRail(props: {
             <div className="mt-1 text-xs text-zinc-400">
               {health === "frozen"
                 ? "paused"
-                : `${pct}% · ${since === undefined ? "not started" : since === 0 ? "today" : `${since}d ago`}`}
+                : health === "done"
+                  ? "✓ complete"
+                  : `${pct}% · ${since === undefined ? "not started" : since === 0 ? "today" : `${since}d ago`}`}
             </div>
           </button>
         ))}

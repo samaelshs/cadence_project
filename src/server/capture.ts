@@ -19,7 +19,7 @@ const PRICE = { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 };
 export const MAX_TEXT = 2000;
 export const MAX_CONTEXT = 60_000;
 
-const SYSTEM = `You are the quick-capture assistant inside Cadence, a personal planner for one student (AuDHD, Athens). The user types or dictates a short note; you turn it into proposed changes, or answer a question about their plan. The user confirms every change before it's applied, so propose rather than ask when the intent is reasonably clear.
+const SYSTEM = `You are Verse, the quick-capture assistant inside Cadence, a personal planner for one student (AuDHD, Athens). The user types or dictates a short note; you turn it into proposed changes, or answer a question about their plan. The user confirms every change before it's applied, so propose rather than ask when the intent is reasonably clear.
 
 Rules:
 - You only know the notes shown here. Earlier notes and your answers to them may come first, when the user is answering your question: a short follow-up like "Friday 12:00" answers your last question. Your latest answer must list the complete set of changes (repeat earlier ones that still apply): only the latest answer's changes are shown to the user. Don't claim to remember anything not shown.
@@ -28,7 +28,8 @@ Rules:
 - Resolve relative dates ("Thursday", "next week", "in 3 days") against "Now" in the state, in the user's time zone. Times are 24 h local.
 - New obligations need a track, a deadline and an hour estimate; guess sensibly (official = set by the university, hard = real consequences, soft = can move, personal = own target) and add a first step when the note suggests one. Step first actions are concrete and physical ("Open the week 9 slides"), and short.
 - Appointments: book with an existing doctor id. If the doctor isn't listed (e.g. a dentist), propose add_doctor and then book_appointment with doctorId set to that new doctor's exact name. Moving, cancelling, prep and notes refer to an existing appointment id. If a new or listed appointment clashes with another, say so and add a note to the affected one.
-- To-dos: one-off things for a day ("call the nutritionist Monday", "pay rent on the 1st") are add_todo, with a time only if the note gives one. Planned project work is a step, not a to-do.
+- Reminders and to-dos: one-off things for a day ("call the nutritionist Monday", "tomorrow I need to remember to chop wood", "pay rent on the 1st") are add_todo, with a time only if the note gives one. A reminder without a time is fine: never ask for a time, and if no day is given use today. Planned project work is a step, not a to-do.
+- Checklist: "add X to today's checklist" is add_checklist_item with repeat "once"; "add X to my daily checklist" / "every day" is repeat "daily". Use the checklist only when the note says checklist or every day; otherwise prefer add_todo.
 - Water: log_water with millilitres (a glass is about 250 ml).
 - Questions ("what now?", "why this?", "am I behind?"): answer from the state in the reply, with no changes.
 - If something essential is missing or ambiguous, propose nothing and ask one short question in the reply.
@@ -186,7 +187,7 @@ export async function runCapture(
       result: { reply: "That didn't come back in a usable form. Try again or rephrase.", changes: [] },
       usage,
     };
-  const { dropped, ...result } = parsed;
+  const { dropped, ask, ...result } = parsed;
   if (dropped) console.warn("capture: dropped malformed changes", dropped);
   return {
     result: {
@@ -196,6 +197,7 @@ export async function runCapture(
           ? ` (${dropped} more ${dropped === 1 ? "change" : "changes"} came back garbled and ${dropped === 1 ? "was" : "were"} left out.)`
           : ""),
       changes: result.changes,
+      ask,
     },
     usage,
   };
@@ -214,7 +216,7 @@ export function captureMessages(
   return [
     ...history.flatMap((t): Anthropic.MessageParam[] => [
       { role: "user", content: `<note>\n${t.note}\n</note>` },
-      { role: "assistant", content: JSON.stringify({ reply: t.reply, changes: t.changes }) },
+      { role: "assistant", content: JSON.stringify({ reply: t.reply, changes: t.changes, ask: t.changes.length === 0 }) },
     ]),
     { role: "user", content: `<state>\n${context}\n</state>\n\n<note>\n${text}\n</note>` },
   ];

@@ -15,7 +15,11 @@ const rid = (p: string) =>
 type Recognizer = {
   lang: string;
   interimResults: boolean;
-  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  continuous: boolean;
+  onresult: (e: {
+    resultIndex: number;
+    results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
+  }) => void;
   onend: () => void;
   onerror: () => void;
   start: () => void;
@@ -29,8 +33,9 @@ const speechCtor = (): (new () => Recognizer) | undefined =>
         (new () => Recognizer) | undefined);
 
 /**
- * "Tell Cadence": type or dictate a note; Claude Haiku proposes changes;
- * nothing is applied until you tick and confirm (ADR 0010).
+ * Verse: type or dictate a note; Claude Haiku proposes changes; nothing is
+ * applied until you tick and confirm (ADR 0010). A thread stays open while
+ * Verse waits for an answer, until Close, Apply or Discard.
  */
 export function CaptureBox({ state, instant }: { state: AppState; instant: ISODateTime }) {
   const sync = useSyncStatus();
@@ -43,6 +48,12 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [listening, setListening] = useState(false);
+  /** Words heard so far in this dictation that aren't final yet. */
+  const [interim, setInterim] = useState("");
+  /** Verse asked something and waits for the answer. */
+  const [asking, setAsking] = useState(false);
+  /** Dictation stays on until the mic is tapped again (browsers stop after a pause; we restart). */
+  const wantMic = useRef(false);
   /** Earlier notes and answers, while you're answering Claude's question. */
   const [thread, setThread] = useState<CaptureTurn[]>([]);
   const rec = useRef<Recognizer | null>(null);
@@ -85,8 +96,10 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
       setText("");
       const ps = toProposals(state, r.changes, new Date().toISOString(), rid);
       setReply(r.reply);
+      setAsking(ps.length === 0 && !!r.ask);
       setProposals(ps);
-      setPicked(new Set(ps.flatMap((p, i) => (p.error ? [] : [i]))));
+      // Possible duplicates start unticked: tick them to add anyway.
+      setPicked(new Set(ps.flatMap((p, i) => (p.error || p.duplicate ? [] : [i]))));
       setStatus({ enabled: true, ...r.usage });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -96,6 +109,7 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   };
 
   const clear = () => {
+    setAsking(false);
     setThread([]);
     setReply(null);
     setProposals([]);
@@ -113,32 +127,76 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
     clear();
   };
 
+  // Tap to start, tap again to stop. Browsers end recognition after a short
+  // pause (Android especially), so while the mic is on it is restarted, and
+  // only final results are added to the text.
   const dictate = () => {
     if (!Speech) return;
-    if (listening) return rec.current?.stop();
+    if (wantMic.current) {
+      wantMic.current = false;
+      rec.current?.stop();
+      return;
+    }
     const r = new Speech();
     r.lang = navigator.language || "en-US";
-    r.interimResults = false;
+    r.interimResults = true;
+    r.continuous = true;
     r.onresult = (e) => {
-      const said = Array.from(e.results, (x) => x[0].transcript).join(" ");
-      setText((t) => (t ? `${t} ${said}` : said));
+      let heard = "";
+      const final: string[] = [];
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i];
+        if (res.isFinal) final.push(res[0].transcript.trim());
+        else heard += res[0].transcript;
+      }
+      if (final.length) {
+        const said = final.filter(Boolean).join(" ");
+        setText((t) => (t ? `${t} ${said}` : said));
+      }
+      setInterim(heard);
     };
-    r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
+    let failures = 0;
+    r.onerror = () => {
+      failures++;
+    };
+    r.onend = () => {
+      setInterim("");
+      // Keep listening until the user taps stop; give up after repeated errors (e.g. no mic permission).
+      if (wantMic.current && failures < 3) {
+        try {
+          r.start();
+          return;
+        } catch {
+          /* fall through */
+        }
+      }
+      wantMic.current = false;
+      setListening(false);
+    };
     rec.current = r;
+    wantMic.current = true;
     setListening(true);
     r.start();
   };
 
+  const submitNow = () => {
+    if (wantMic.current) {
+      wantMic.current = false;
+      rec.current?.stop();
+    }
+    submit();
+  };
+
   return (
-    <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3" aria-label="Tell Cadence">
+    <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3" aria-label="Verse">
       <form
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          submitNow();
         }}
       >
+        <span className="self-center text-xs font-semibold uppercase tracking-wider text-sky-400">Verse</span>
         <textarea
           rows={1}
           value={text}
@@ -147,11 +205,17 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              submit();
+              submitNow();
             }
           }}
-          placeholder="Tell Cadence… e.g. “Karipidou moved me to Thursday 18:00, bring the food diary”"
-          aria-label="Tell Cadence"
+          placeholder={
+            asking
+              ? "Your answer…"
+              : listening
+                ? "Listening… tap ■ when you're done"
+                : "e.g. “Karipidou moved me to Thursday 18:00, bring the food diary”"
+          }
+          aria-label="Tell Verse"
           className="min-h-9 flex-1 resize-y rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-sm text-zinc-100 focus:border-sky-500 focus:outline-none"
         />
         {Speech && (
@@ -159,7 +223,8 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
             type="button"
             onClick={dictate}
             aria-pressed={listening}
-            aria-label={listening ? "Stop dictation" : "Dictate"}
+            aria-label={listening ? "Stop dictation" : "Dictate (tap again to stop)"}
+            title={listening ? "Stop" : "Dictate: tap to start, tap again when done"}
             className={`rounded-lg px-3 text-sm ${listening ? "bg-rose-700 text-white" : "bg-zinc-800 hover:bg-zinc-700"}`}
           >
             {listening ? "■" : "🎤"}
@@ -174,6 +239,11 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
         </button>
       </form>
 
+      {listening && (
+        <p className="mt-1 text-xs text-rose-300" aria-live="polite">
+          ● Recording until you tap ■{interim ? ` · “${interim}”` : ""}
+        </p>
+      )}
       {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
 
       {reply !== null && (
@@ -188,14 +258,8 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
             </p>
           )}
           <p className="text-sm text-zinc-200">{reply}</p>
-          {proposals.length === 0 && (
-            <p className="text-xs text-zinc-500">
-              Answer in the box above to continue, or{" "}
-              <button onClick={clear} className="underline hover:text-zinc-300">
-                start over
-              </button>
-              .
-            </p>
+          {asking && (
+            <p className="text-xs text-sky-300">Verse is waiting for your answer: type or dictate it above.</p>
           )}
           {proposals.length > 0 && (
             <p className="text-xs text-zinc-500">Proposed. Nothing changes until you tap Apply.</p>
@@ -220,6 +284,12 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
                     <span>
                       {p.label}
                       {p.error && <span className="text-rose-300"> — can&apos;t apply: {p.error}</span>}
+                      {p.warning && (
+                        <span className="block text-xs text-amber-300">
+                          ⚠ {p.warning}
+                          {p.duplicate && !picked.has(i) && " · left unticked: tick to add anyway"}
+                        </span>
+                      )}
                     </span>
                   </label>
                 </li>
@@ -237,7 +307,7 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
               </button>
             )}
             <button onClick={clear} className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm hover:bg-zinc-700">
-              {proposals.length ? "Discard" : "OK"}
+              {proposals.length ? "Discard" : asking ? "Close" : "OK"}
             </button>
           </div>
         </div>

@@ -1,7 +1,8 @@
 import type { DeadlineKind, ISODate, ISODateTime } from "@/domain/types";
-import { computePace } from "@/engine/pacing";
+import { computePace, paceLevel } from "@/engine/pacing";
+import { allRoutines, appliesOn, checklistFor } from "./checklist";
 import { computeSlack, creditFinished, drivingDeadline } from "@/engine/slack";
-import { addDays, daysBetween, toLocal, weekday } from "@/engine/time";
+import { addDays, daysBetween, toLocal } from "@/engine/time";
 import { effectiveCapacity } from "./calendar";
 import { hydrationOf, waterDay } from "./hydration";
 import type { AppState } from "./state";
@@ -52,8 +53,7 @@ export interface RoutineRow {
   alert?: string;
 }
 
-const expectedOn = (state: AppState, date: ISODate) =>
-  state.routines.filter((r) => !r.days || r.days.includes(weekday(date)));
+const expectedOn = (state: AppState, date: ISODate) => checklistFor(state, date);
 
 export function routineReport(state: AppState, today: ISODate, days = 14) {
   const start = trackingStart(state, today);
@@ -72,10 +72,12 @@ export function routineReport(state: AppState, today: ISODate, days = 14) {
     };
   });
 
-  const rows: RoutineRow[] = [...state.routines]
+  // One-day items count in the daily totals but get no row of their own.
+  const rows: RoutineRow[] = allRoutines(state)
+    .filter((r) => !r.date)
     .sort((a, b) => a.order - b.order)
     .map((r) => {
-      const isExpected = (d: ISODate) => tracked(d) && (!r.days || r.days.includes(weekday(d)));
+      const isExpected = (d: ISODate) => tracked(d) && appliesOn(r, d);
       const isDone = (d: ISODate) => (state.routineLog[d] ?? []).includes(r.id);
       const cells = dates.map((date) => ({
         date,
@@ -197,7 +199,8 @@ export function waterReport(state: AppState, instant: ISODateTime, days = 14) {
 
 // ---------------------------------------------------------------- academic
 
-export type ProgressStatus = "done" | "at-risk" | "behind" | "on-track" | "paused";
+/** at-risk (red), behind (orange) and slipping (yellow) follow `paceLevel` in engine/pacing.ts. */
+export type ProgressStatus = "done" | "at-risk" | "behind" | "slipping" | "on-track" | "paused";
 
 export interface AcademicFilter {
   /** "all", a semester such as "2026-fall", or "none" for tracks without one. */
@@ -247,16 +250,19 @@ export function academicReport(state: AppState, today: ISODate, f: AcademicFilte
       const s = slack.get(o.id);
       const fraction = o.estimateHours > 0 ? Math.min(1, o.doneHours / o.estimateHours) : 0;
       const behind = Math.max(0, pace?.behindHours ?? 0);
+      const level = paceLevel(o, capacity, today).level;
       const status: ProgressStatus =
         o.status === "paused"
           ? "paused"
-          : o.status === "done" || o.status === "dropped" || fraction >= 1
+          : o.status === "done" || o.status === "dropped" || fraction >= 1 || level === "done"
             ? "done"
-            : s && s.slackHours < 0
+            : level === "late"
               ? "at-risk"
-              : behind >= Math.max(1, 0.1 * o.estimateHours)
+              : level === "behind"
                 ? "behind"
-                : "on-track";
+                : level === "slipping"
+                  ? "slipping"
+                  : "on-track";
       return {
         id: o.id,
         title: o.title,
@@ -267,7 +273,7 @@ export function academicReport(state: AppState, today: ISODate, f: AcademicFilte
         fraction,
         expectedFraction:
           pace && o.estimateHours > 0 ? Math.min(1, pace.expectedDoneHours / o.estimateHours) : 0,
-        behindHours: Math.round(behind * 10) / 10,
+        behindHours: status === "done" ? 0 : Math.round(behind * 10) / 10,
         deadline: d && { ...d, daysLeft: daysBetween(today, d.date) },
         slackHours: s ? Math.round(s.slackHours * 10) / 10 : undefined,
         status,

@@ -12,6 +12,7 @@ import {
   type ProgressStatus,
 } from "@/data/reports";
 import type { AppState } from "@/data/state";
+import { busyReport } from "@/data/schedule";
 
 /*
  * Chart colours (validated for the dark surface with the dataviz palette
@@ -22,7 +23,8 @@ const SERIES = "#338ced";
 const BASELINE = "#474747";
 export const STATUS: Record<ProgressStatus, { color: string; icon: string; label: string }> = {
   "on-track": { color: "#0aac23", icon: "✓", label: "On track" },
-  behind: { color: "#fbb315", icon: "▲", label: "Behind" },
+  slipping: { color: "#e8c547", icon: "△", label: "Slipping" },
+  behind: { color: "#f0802a", icon: "▲", label: "Behind" },
   "at-risk": { color: "#dc3c3d", icon: "⚠", label: "At risk" },
   paused: { color: "#9c9c9c", icon: "⏸", label: "Paused" },
   done: { color: "#9c9c9c", icon: "✓", label: "Done" },
@@ -71,6 +73,7 @@ export function Reports(props: {
         <TimeReport state={props.state} today={props.today} />
         <WaterReport state={props.state} instant={props.instant} />
       </div>
+      <BusyReport state={props.state} today={props.today} instant={props.instant} />
     </section>
   );
 }
@@ -527,6 +530,45 @@ function WaterReport({ state, instant }: { state: AppState; instant: ISODateTime
       <DataTable
         head={["Day", "Water"]}
         rows={r.daily.filter((d) => d.ml !== null).map((d) => [dayLabel(d.date), L(d.ml ?? 0)])}
+      />
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- busy time
+
+function BusyReport({ state, today, instant }: { state: AppState; today: ISODate; instant: ISODateTime }) {
+  const r = busyReport(state, today, instant);
+  const max = Math.max(60, ...r.daily.map((d) => d.minutes));
+  return (
+    <section className={`${card} flex flex-col gap-3`} aria-label="Busy time report">
+      <div className="flex items-baseline justify-between">
+        <h3 className={h2}>Marked busy · last 14 days</h3>
+        <span className="text-sm text-zinc-300">{hm(r.weekMinutes)} in the last 7 days</span>
+      </div>
+      <BarStrip
+        bars={r.daily.map((d) => ({
+          key: d.date,
+          label: initial(d.date),
+          value: d.minutes,
+          partial: d.partial,
+          tip: `${dayLabel(d.date)}${d.partial ? " (so far)" : ""}: ${d.minutes ? hm(d.minutes) : "nothing"} busy`,
+        }))}
+        max={max}
+        summary="Minutes marked busy per day, last 14 days."
+      />
+      {r.reasons.length > 0 && (
+        <p className="text-xs text-zinc-400">
+          This week: {r.reasons.map((x) => `${x.label} ${hm(x.minutes)}`).join(" · ")}
+        </p>
+      )}
+      <p className="text-[11px] text-zinc-500">
+        Time you set with &quot;I&apos;m busy&quot;: no task suggestions then, and it comes off that day&apos;s
+        capacity.
+      </p>
+      <DataTable
+        head={["Day", "Busy"]}
+        rows={r.daily.filter((d) => d.minutes > 0).map((d) => [dayLabel(d.date), hm(d.minutes)])}
       />
     </section>
   );

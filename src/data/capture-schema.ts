@@ -61,6 +61,13 @@ export const ChangeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add_appointment_prep"), appointmentId: z.string(), items: list }),
   z.object({ kind: z.literal("add_appointment_note"), appointmentId: z.string(), note: z.string() }),
   z.object({
+    kind: z.literal("add_checklist_item"),
+    title: z.string(),
+    repeat: z.enum(["once", "daily"]),
+    date: opt(date),
+    time: opt(time),
+  }),
+  z.object({
     kind: z.literal("add_todo"),
     title: z.string(),
     date,
@@ -74,13 +81,16 @@ export type Change = z.infer<typeof ChangeSchema>;
 export interface CaptureResult {
   reply: string;
   changes: Change[];
+  /** The reply asks the user something: keep the thread open for the answer. */
+  ask?: boolean;
 }
 
 /** The answer format, as Claude reads it in the system prompt. */
 export const CAPTURE_FORMAT = `Answer with one JSON object and nothing else (no code fences):
-{"reply": string, "changes": Change[]}
+{"reply": string, "changes": Change[], "ask": boolean}
 
 reply: one or two short sentences to the user: what you propose, an answer, or one clarifying question.
+ask: true when the reply asks the user a question and you're waiting for their answer; otherwise false.
 
 Change is one of (dates "YYYY-MM-DD", times "HH:MM" 24 h, local; "?" = may be null):
 {"kind":"add_obligation","trackId":string,"title":string,"estimateHours":number,"deadline":{"date":date,"kind":"official"|"hard"|"soft"|"personal","label":string?},"firstStep":{"title":string,"firstAction":string,"minutes":number,"load":"heavy"|"medium"|"light"|"physical"}?}
@@ -93,7 +103,8 @@ Change is one of (dates "YYYY-MM-DD", times "HH:MM" 24 h, local; "?" = may be nu
 {"kind":"cancel_appointment","appointmentId":string}
 {"kind":"add_appointment_prep","appointmentId":string,"items":string[]}
 {"kind":"add_appointment_note","appointmentId":string,"note":string}
-{"kind":"add_todo","title":string,"date":date,"time":time?,"notes":string?,"appointmentId":string? (when it's about an appointment)}`;
+{"kind":"add_todo","title":string,"date":date,"time":time?,"notes":string?,"appointmentId":string? (when it's about an appointment)}
+{"kind":"add_checklist_item","title":string,"repeat":"once"|"daily","date":date? (for "once": the day, default today),"time":time?}`;
 
 /**
  * Read Claude's answer: the JSON object (tolerating code fences or text
@@ -111,15 +122,18 @@ export function parseCaptureAnswer(text: string): (CaptureResult & { dropped: nu
     return null;
   }
   if (!raw || typeof raw !== "object") return null;
-  const { reply, changes } = raw as { reply?: unknown; changes?: unknown };
+  const { reply, changes, ask } = raw as { reply?: unknown; changes?: unknown; ask?: unknown };
   const items = Array.isArray(changes) ? changes : [];
   const ok = items.flatMap((c) => {
     const r = ChangeSchema.safeParse(c);
     return r.success ? [r.data] : [];
   });
+  const said = typeof reply === "string" ? reply : "";
   return {
-    reply: typeof reply === "string" ? reply : "",
+    reply: said,
     changes: ok,
+    // Older answers have no "ask": a reply ending in a question mark is one.
+    ask: typeof ask === "boolean" ? ask : ok.length === 0 && /\?\s*$/.test(said),
     dropped: items.length - ok.length,
   };
 }

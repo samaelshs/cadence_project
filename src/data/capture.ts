@@ -6,6 +6,8 @@ import { localToISO, upcomingAppointments, type Appointment, type Doctor } from 
 import { effectiveCapacity } from "./calendar";
 import type { Change } from "./capture-schema";
 import { todoBuckets } from "./todos";
+import { checklistFor } from "./checklist";
+import { describeClashes, findClashes, scheduleGate, type Clash } from "./schedule";
 import { reduce, toDispatchInput, type Action, type AppState } from "./state";
 
 /**
@@ -37,7 +39,12 @@ export function captureContext(state: AppState, instant: ISODateTime): string {
   L.push(
     `Now: ${weekday} ${today} ${hhmm(minutes)} (${tz}). Energy window: ${result.window?.label ?? "none"}.`,
   );
-  if (result.now) {
+  const gate = scheduleGate(state, instant);
+  if (gate.busy)
+    L.push(`Right now: ${gate.busy.kind === "busy" ? "marked busy" : gate.busy.kind === "leaving" ? "on the way to" : "in"} "${gate.busy.title}" until ${local(gate.busy.until)}; no task suggestions until then.`);
+  else if (gate.next)
+    L.push(`Next commitment: "${gate.next.title}" at ${local(gate.next.start)} (leave ${local(gate.next.leaveAt)}); ${gate.freeMinutes} min free before getting ready.`);
+  if (result.now && !gate.paused) {
     const s = result.now;
     L.push(
       `Cadence suggests now: "${s.step.title}" (${s.obligation.title}). Reasons: ${s.reasons.map((r) => r.text).join("; ")}.`,
@@ -83,6 +90,11 @@ export function captureContext(state: AppState, instant: ISODateTime): string {
   for (const t of todos.slice(0, 40)) L.push(`- ${t.id} | ${t.date} | ${t.time ?? ""} | ${t.title}`);
   if (!todos.length) L.push("(none)");
 
+  const done = state.routineLog[today] ?? [];
+  L.push("", "Today's checklist (title | time | ticked):");
+  for (const r of checklistFor(state, today))
+    L.push(`- ${r.title} | ${r.time ?? ""} | ${done.includes(r.id) ? "yes" : "no"}`);
+
   const until = addDays(today, 7);
   const events = (state.calendar?.events ?? []).filter(
     (e) => e.end > instant && toLocal(new Date(e.start), tz).date <= until,
@@ -106,6 +118,10 @@ export interface Proposal {
   actions: Action[];
   /** Set when the proposal can't be applied; it's shown but can't be ticked. */
   error?: string;
+  /** A duplicate or overlap with something already there (shown; applying is still allowed). */
+  warning?: string;
+  /** Looks like something already there: left unticked unless the user ticks it. */
+  duplicate?: boolean;
 }
 
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -159,6 +175,7 @@ export function toProposals(
     let label = "";
     let actions: Action[] = [];
     let error: string | undefined;
+    let clashes: Clash[] = [];
     try {
       switch (c.kind) {
         case "add_obligation": {
@@ -248,15 +265,29 @@ export function toProposals(
           const prep = [...d.prep, ...c.prep.map((p) => p.trim()).filter((p) => p && !d.prep.includes(p))];
           if (prep.length) label += ` · prep: ${prep.join("; ")}`;
           if (c.notes) label += ` · note: ${c.notes}`;
+          const durationMinutes = clampInt(c.durationMinutes ?? d.durationMinutes, 5, 600);
+          clashes = findClashes(s, {
+            title: [d.name, d.role].filter(Boolean).join(" "),
+            date: c.date,
+            start,
+            end: new Date(Date.parse(start) + durationMinutes * 60_000).toISOString(),
+          });
+          // Already in Google Calendar: book it here (for prep and reminders) and link it, rather than add it twice.
+          const inGoogle = clashes.find((x) => x.kind === "duplicate" && x.source === "calendar");
+          if (inGoogle) {
+            clashes = clashes.filter((x) => x !== inGoogle);
+            label += ` · already in Google Calendar as “${inGoogle.event?.title}”: linked, not added again`;
+          }
           const a: Appointment = {
             id: newId("a"),
             doctorId: d.id,
             start,
-            durationMinutes: clampInt(c.durationMinutes ?? d.durationMinutes, 5, 600),
+            durationMinutes,
             travelMinutes: d.travelMinutes,
             notes: c.notes ?? undefined,
             prep: prep.map((text) => ({ id: newId("p"), text, done: false })),
             status: "planned",
+            ...(inGoogle ? { inGoogleCalendar: true } : {}),
           };
           actions = [{ type: "upsertAppointment", appointment: a }];
           break;
@@ -268,6 +299,13 @@ export function toProposals(
           label = `Move ${a ? `${doctorName(a.doctorId)} from ${when(a.start)}` : "appointment"} to ${when(start)}`;
           if (!a) throw new Error("unknown appointment");
           if (a.inGoogleCalendar) label += " (then change it in Google Calendar too)";
+          clashes = findClashes(s, {
+            title: doctorName(a.doctorId),
+            date: c.date,
+            start,
+            end: new Date(Date.parse(start) + a.durationMinutes * 60_000).toISOString(),
+            ignoreId: a.id,
+          }).filter((x) => x.kind === "overlap");
           actions = [{ type: "upsertAppointment", appointment: { ...a, start, inGoogleCalendar: false } }];
           break;
         }
@@ -300,6 +338,11 @@ export function toProposals(
           const a = c.appointmentId ? s.appointments?.find((x) => x.id === c.appointmentId) : undefined;
           label = `To-do ${c.date}${time ? ` ${time}` : ""}: ${c.title}`;
           if (!isDate(c.date)) throw new Error("date is unclear");
+          clashes = findClashes(s, {
+            title: c.title,
+            date: c.date,
+            ...(time ? { start: localToISO(c.date, time, tz) } : {}),
+          });
           actions = [
             {
               type: "upsertTodo",
@@ -311,6 +354,29 @@ export function toProposals(
                 ...(c.notes ? { notes: c.notes } : {}),
                 ...(a ? { appointmentId: a.id } : {}),
                 done: false,
+              },
+            },
+          ];
+          break;
+        }
+        case "add_checklist_item": {
+          const time = c.time && isTime(c.time) ? c.time : undefined;
+          const date = c.repeat === "once" ? (c.date ?? today) : undefined;
+          label = `Checklist ${date ? (date === today ? "today" : date) : "every day"}${time ? ` ${time}` : ""}: ${c.title}`;
+          if (date && (!isDate(date) || date < today)) throw new Error("date is unclear or past");
+          const dup = (date ? checklistFor(s, date) : checklistFor(s, today).filter((r) => !r.date)).find(
+            (r) => r.title.trim().toLowerCase() === c.title.trim().toLowerCase(),
+          );
+          if (dup) clashes = [{ kind: "duplicate", text: `checklist item “${dup.title}”`, source: "todo" }];
+          actions = [
+            {
+              type: "upsertMyRoutine",
+              routine: {
+                id: newId("r"),
+                title: c.title,
+                order: Math.max(0, ...s.routines.map((r) => r.order), ...(s.myRoutines ?? []).map((r) => r.order)) + 1,
+                ...(time ? { time } : {}),
+                ...(date ? { date } : {}),
               },
             },
           ];
@@ -342,7 +408,15 @@ export function toProposals(
       error = e instanceof Error ? e.message : String(e);
       actions = [];
     }
-    out.push({ change: c, label: label || c.kind, actions, error });
+    out.push({
+      change: c,
+      label: label || c.kind,
+      actions,
+      error,
+      ...(!error && clashes.length
+        ? { warning: describeClashes(clashes), duplicate: clashes.some((x) => x.kind === "duplicate") }
+        : {}),
+    });
   }
   return out;
 }

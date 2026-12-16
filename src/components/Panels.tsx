@@ -3,51 +3,141 @@
 import { useState } from "react";
 import type { FillerTask, ISODate, Resource, Routine, WaitingOn } from "@/domain/types";
 import { fillersFor, pickFiller } from "@/engine/dispatch";
-import { daysBetween, weekday } from "@/engine/time";
+import { daysBetween } from "@/engine/time";
 
 const card = "rounded-xl border border-zinc-800 bg-zinc-900/60 p-4";
 const h3 = "mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-400";
 
-/** Daily checklist (morning chain etc.). */
+/** Daily checklist (morning chain etc.), with items added in the app: today only or every day. */
 export function Routines(props: {
   routines: Routine[];
   done: string[];
   today: ISODate;
   onSet: (id: string, done: boolean) => void;
+  onAdd: (r: { title: string; time?: string; once: boolean }) => void;
+  onRemove: (id: string) => void;
 }) {
-  const day = weekday(props.today);
-  const items = props.routines
-    .filter((r) => !r.days || r.days.includes(day))
-    .sort((a, b) => a.order - b.order);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState("");
+  const [time, setTime] = useState("");
+  const [once, setOnce] = useState(true);
+  const items = props.routines;
   const count = items.filter((r) => props.done.includes(r.id)).length;
+  const input =
+    "rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100 focus:border-sky-500 focus:outline-none";
 
   return (
     <section className={card}>
-      <h3 className={h3}>
-        Today&apos;s checklist <span className="text-zinc-500">{count}/{items.length}</span>
-      </h3>
+      <div className="flex items-baseline justify-between">
+        <h3 className={h3}>
+          Today&apos;s checklist <span className="text-zinc-500">{count}/{items.length}</span>
+        </h3>
+        <span className="flex gap-3 text-xs text-zinc-400">
+          {items.length > 0 && (
+            <button onClick={() => setEditing(!editing)} className="underline hover:text-zinc-200">
+              {editing ? "done" : "edit"}
+            </button>
+          )}
+          {!adding && (
+            <button onClick={() => setAdding(true)} className="underline hover:text-zinc-200">
+              + add
+            </button>
+          )}
+        </span>
+      </div>
+      {adding && (
+        <form
+          className="mb-3 flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!title.trim()) return;
+            props.onAdd({ title: title.trim(), ...(time ? { time } : {}), once });
+            setTitle("");
+            setTime("");
+            setAdding(false);
+          }}
+        >
+          <input
+            className={`${input} min-w-0 flex-1 basis-full`}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Chop wood"
+            aria-label="Checklist item"
+            autoFocus
+          />
+          <div className="flex overflow-hidden rounded-lg border border-zinc-700 text-sm" role="group" aria-label="How often">
+            {[
+              [true, "Today only"],
+              [false, "Every day"],
+            ].map(([v, l]) => (
+              <button
+                key={String(v)}
+                type="button"
+                aria-pressed={once === v}
+                onClick={() => setOnce(v as boolean)}
+                className={`px-2 py-1.5 ${once === v ? "bg-zinc-200 text-zinc-900" : "hover:bg-zinc-800"}`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+          <input
+            type="time"
+            className={input}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            aria-label="Time (optional)"
+          />
+          <button
+            type="submit"
+            disabled={!title.trim()}
+            className="rounded-lg bg-sky-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+          >
+            Add
+          </button>
+          <button type="button" onClick={() => setAdding(false)} className="rounded-lg bg-zinc-800 px-3 py-1.5 text-sm">
+            Cancel
+          </button>
+          <p className="basis-full text-[11px] text-zinc-500">
+            With a time, you get a nudge if it isn&apos;t ticked 15 min later. For another day, add a to-do instead.
+          </p>
+        </form>
+      )}
       <ul className="space-y-1">
         {items.map((r) => {
           const done = props.done.includes(r.id);
           return (
-            <li key={r.id}>
+            <li key={r.id} className="flex items-center gap-1">
               <button
                 onClick={() => props.onSet(r.id, !done)}
                 role="checkbox"
                 aria-checked={done}
                 aria-label={r.title}
-                className="flex w-full items-center gap-3 rounded px-1 py-1 text-left hover:bg-zinc-800"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded px-1 py-1 text-left hover:bg-zinc-800"
               >
                 <span
-                  className={`flex h-5 w-5 items-center justify-center rounded border ${
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
                     done ? "border-emerald-400 bg-emerald-400 text-zinc-900" : "border-zinc-600"
                   }`}
                 >
                   {done ? "✓" : ""}
                 </span>
                 <span className={done ? "text-zinc-500 line-through" : ""}>{r.title}</span>
+                {r.date && <span className="text-[10px] uppercase text-zinc-500">today only</span>}
                 {r.time && <span className="ml-auto text-xs text-zinc-500">{r.time}</span>}
               </button>
+              {editing && (
+                <button
+                  onClick={() => {
+                    if (r.date || confirm(`Remove “${r.title}” from every day's checklist?`)) props.onRemove(r.id);
+                  }}
+                  aria-label={`Remove: ${r.title}`}
+                  className="shrink-0 px-1 text-zinc-500 hover:text-rose-300"
+                >
+                  ×
+                </button>
+              )}
             </li>
           );
         })}

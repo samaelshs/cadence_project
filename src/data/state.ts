@@ -1,5 +1,6 @@
 import type {
   CantNowReason,
+  Routine,
   Constraints,
   FillerTask,
   ISODate,
@@ -15,6 +16,8 @@ import { setDoses, upsertMedication, type DoseLog, type Medication } from "./med
 import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
+import { removeRoutine, upsertMyRoutine } from "./checklist";
+import { endBusy, scheduleGate, setEventMark, upsertBusy, type BusyBlock, type EventMark } from "./schedule";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 import { creditFinished } from "@/engine/slack";
 
@@ -60,6 +63,14 @@ export interface AppState extends Seed {
   /** Medication and when each dose was taken (ADR 0012). */
   medications?: Medication[];
   doseLog?: DoseLog;
+  /** "Busy now" blocks: no task suggestions meanwhile (ADR 0013). */
+  busy?: BusyBlock[];
+  /** Past calendar items ticked done / not done, by `eventKey`. */
+  eventMarks?: Record<string, EventMark>;
+  /** Checklist items added in the app (seed merges never touch them). */
+  myRoutines?: Routine[];
+  /** Seed checklist items removed in the app. */
+  hiddenRoutines?: string[];
 }
 
 export interface ActiveSession {
@@ -182,10 +193,19 @@ export function activeConstraints(state: AppState, today: ISODate): Constraints 
   return date === today ? c : {};
 }
 
+/**
+ * The engine's input. The schedule narrows it: with a commitment coming up,
+ * only steps that fit before it are eligible (ADR 0013). Whether to suggest
+ * anything at all right now is `scheduleGate(...).paused`.
+ */
 export function toDispatchInput(
   state: AppState,
   now: { instant: ISODateTime; today: ISODate; minutes: number },
 ): DispatchInput {
+  const c = activeConstraints(state, now.today);
+  const free = scheduleGate(state, now.instant).freeMinutes;
+  const maxMinutes =
+    free === undefined ? c.maxMinutes : c.maxMinutes === undefined ? free : Math.min(free, c.maxMinutes);
   return {
     ...now,
     tracks: state.tracks,
@@ -196,7 +216,7 @@ export function toDispatchInput(
     windows: state.settings.windows,
     capacity: effectiveCapacity(state),
     lastTouched: state.lastTouched,
-    constraints: activeConstraints(state, now.today),
+    constraints: { ...c, ...(maxMinutes !== undefined ? { maxMinutes } : {}) },
   };
 }
 
@@ -393,7 +413,12 @@ export type Action =
   | { type: "setTodoDone"; id: string; done: boolean }
   | { type: "deleteTodo"; id: string }
   | { type: "upsertMedication"; medication: Medication }
-  | { type: "setDoses"; ids: string[]; date: ISODate; at: string | null };
+  | { type: "setDoses"; ids: string[]; date: ISODate; at: string | null }
+  | { type: "upsertBusy"; block: BusyBlock }
+  | { type: "endBusy"; id: string; at: ISODateTime }
+  | { type: "setEventMark"; key: string; mark: EventMark | null }
+  | { type: "upsertMyRoutine"; routine: Routine }
+  | { type: "removeRoutine"; id: string };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -451,5 +476,15 @@ export function reduce(state: AppState, a: Action): AppState {
       return upsertMedication(state, a.medication);
     case "setDoses":
       return setDoses(state, a.ids, a.date, a.at);
+    case "upsertBusy":
+      return upsertBusy(state, a.block);
+    case "endBusy":
+      return endBusy(state, a.id, a.at);
+    case "setEventMark":
+      return setEventMark(state, a.key, a.mark);
+    case "upsertMyRoutine":
+      return upsertMyRoutine(state, a.routine);
+    case "removeRoutine":
+      return removeRoutine(state, a.id);
   }
 }

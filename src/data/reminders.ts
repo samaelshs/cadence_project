@@ -1,11 +1,13 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack, creditFinished } from "@/engine/slack";
-import { addDays, currentWindow, daysBetween, parseClock, toLocal, weekday } from "@/engine/time";
+import { addDays, currentWindow, daysBetween, parseClock, toLocal } from "@/engine/time";
 import { endOf } from "./appointments";
 import { busyNow, effectiveCapacity } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
 import { todoDigestMinutes } from "./todos";
 import { dueDoses, scheduledOn } from "./meds";
+import { checklistFor } from "./checklist";
+import { scheduleGate } from "./schedule";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
 /**
@@ -180,9 +182,8 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
 
   // 2. Routines with a clock time, not ticked after a grace period.
   const done = state.routineLog[today] ?? [];
-  const day = weekday(today);
-  for (const r of state.routines) {
-    if (!r.time || done.includes(r.id) || (r.days && !r.days.includes(day))) continue;
+  for (const r of checklistFor(state, today)) {
+    if (!r.time || done.includes(r.id)) continue;
     const since = minutes - parseClock(r.time);
     if (since >= ROUTINE_GRACE_MIN && since < ROUTINE_GIVE_UP_MIN) {
       add({
@@ -193,12 +194,14 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
     }
   }
 
-  // 3. Start of a focus window: the next concrete action, ready to go.
+  // 3. Start of a focus window: the next concrete action, ready to go. Not
+  // while busy (an event, a "busy now" block, on the way somewhere) or with
+  // too little time before the next thing; only steps that fit before it.
   if (
     window &&
     (window.preferred.includes("heavy") || window.preferred.includes("medium")) &&
     !state.active &&
-    !inEvent &&
+    !scheduleGate(state, instant).paused &&
     !breakDue(state, instant)
   ) {
     const sinceStart = (minutes - parseClock(window.start) + 1440) % 1440;

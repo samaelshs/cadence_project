@@ -148,7 +148,7 @@ describe("reading Claude's answer", () => {
     const r = parseCaptureAnswer(
       'Sure!\n```json\n{"reply":"Logged.","changes":[{"kind":"log_water","ml":500}]}\n```',
     );
-    expect(r).toEqual({ reply: "Logged.", changes: [{ kind: "log_water", ml: 500 }], dropped: 0 });
+    expect(r).toEqual({ reply: "Logged.", changes: [{ kind: "log_water", ml: 500 }], ask: false, dropped: 0 });
   });
 
   it("keeps good changes, drops unknown or malformed ones, and accepts missing optional fields", () => {
@@ -195,7 +195,7 @@ describe("capture threads", () => {
     );
     expect(m.map((x) => x.role)).toEqual(["user", "assistant", "user"]);
     expect(m[0].content).toBe("<note>\nmove the nutritionist\n</note>");
-    expect(JSON.parse(m[1].content as string)).toEqual({ reply: "To when?", changes: [] });
+    expect(JSON.parse(m[1].content as string)).toEqual({ reply: "To when?", changes: [], ask: true });
     expect(m[2].content).toBe("<state>\nSTATE\n</state>\n\n<note>\nFriday 12:00\n</note>");
   });
 });
