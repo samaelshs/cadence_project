@@ -51,9 +51,28 @@ Request the link and open it on the same device: the link only completes a sign-
 3. **Vercel → Settings → Environment Variables**: add all five new variables from `.env.local` (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET`, `SUPABASE_SECRET_KEY`), then **redeploy** (env changes apply only to new deployments).
 4. **Supabase → Database → Extensions**: enable `pg_cron` and `pg_net`.
 5. Copy [`supabase/schedule.sql`](../supabase/schedule.sql) to `supabase/schedule.local.sql` (git-ignored), fill in your Vercel URL and the `CRON_SECRET` from `.env.local` **there**, paste it into the SQL Editor and run it. Never fill in `schedule.sql` itself: the repository is public.
-6. On the phone, in the installed app: **Turn on reminders** → allow → **send test**.
+6. **Supabase → SQL Editor**: run [`supabase/migrations/0005_tick_status.sql`](../supabase/migrations/0005_tick_status.sql). The account bar then shows "last checked 14:15" next to "reminders on", in amber if the job hasn't reached your account for over 35 minutes.
+7. On the phone, in the installed app: **Turn on reminders** → allow → **send test**.
 
-Check the schedule is running: `select status_code, content from net._http_response order by created desc limit 5;` should show `200` and `{"users":1,"sent":…}` every 15 minutes.
+**Check the schedule is running.** A failing job looks like "succeeded" in `cron.job_run_details`: that only means the call was queued. The answer is in `net._http_response`:
+
+```sql
+select created, status_code, left(content::text, 120) as content
+from net._http_response order by created desc limit 3;
+```
+
+`200` with `{"users":1,"sent":…}` every 15 minutes is right. `401` means the secret in the cron job and in Vercel differ. To compare them without showing either, check that the cron job's copy has `Bearer ` in front and the same length and fingerprint as yours:
+
+```sql
+select length(s) as len, left(encode(sha256(convert_to(s, 'utf8')), 'hex'), 12) as fingerprint
+from (select substring(command from 'Bearer ([^'']+)''') as s from cron.job where jobname = 'cadence-tick') x;
+```
+
+```powershell
+$s = Read-Host "Paste the secret"; $s.Length; ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s))) -replace '-','').Substring(0,12).ToLower()
+```
+
+A `null` result means the `Authorization` header lacks `Bearer `. After changing `CRON_SECRET` in Vercel, redeploy production.
 
 ## 7. Optional: own email sender (Brevo SMTP)
 

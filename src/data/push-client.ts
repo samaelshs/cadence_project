@@ -65,3 +65,18 @@ export async function sendTestPush(): Promise<{ sent: number; devices: number }>
   if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
   return body;
 }
+
+/**
+ * When the reminder job last reached this account: an ISO time, null if it
+ * never has, undefined if it can't be told (signed out, or migration 0005
+ * not run yet), in which case nothing is shown.
+ */
+export async function lastTickRun(): Promise<string | null | undefined> {
+  const sb = getSupabase();
+  if (!sb) return undefined;
+  const { data: session } = await sb.auth.getSession();
+  if (!session.session) return undefined;
+  const { data, error } = await sb.from("tick_status").select("ran_at").maybeSingle();
+  if (error) return undefined;
+  return data?.ran_at ?? null;
+}

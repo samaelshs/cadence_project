@@ -40,7 +40,9 @@ async function tick() {
     .lt("sent_at", new Date(Date.now() - 14 * 86_400_000).toISOString());
 
   let sent = 0;
+  const ran: { user_id: string; ran_at: string; sent: number }[] = [];
   for (const doc of docs ?? []) {
+    let userSent = 0;
     const { data: log } = await sb.from("reminder_log").select("key").eq("user_id", doc.user_id);
     const due = dueReminders(doc.state as AppState, instant, new Set((log ?? []).map((l) => l.key)));
 
@@ -63,7 +65,16 @@ async function tick() {
       if (result.devices === 0) break; // nobody to tell: don't log, try again later
       await sb.from("reminder_log").insert({ user_id: doc.user_id, key: r.key });
       sent += result.sent;
+      userSent += result.sent;
     }
+    ran.push({ user_id: doc.user_id, ran_at: instant, sent: userSent });
+  }
+
+  // "Reminders last ran at…" in the app. Never fails the tick (e.g. before
+  // migration 0005 has been run).
+  if (ran.length) {
+    const { error: statusError } = await sb.from("tick_status").upsert(ran);
+    if (statusError) console.error("tick status not saved", statusError.message);
   }
 
   // After the reminders, so they're never delayed by a slow calendar.
