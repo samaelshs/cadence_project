@@ -23,6 +23,7 @@ import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
 import { FeedbackPanel } from "./FeedbackPanel";
+import { orderedParts } from "@/data/parts";
 import { MedsPanel } from "./MedsPanel";
 import { TrackRail } from "./TrackRail";
 import { BusyButton, CapacityInfo, NextUp, PausedCard, WindowInfo } from "./Schedule";
@@ -150,6 +151,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
                 startedAt={active.startedAt}
                 timeZone={tz}
                 companion={companionFor(activeStep, result.ranked)}
+                parts={orderedParts(state, activeOb.id)}
                 onEnd={(e) =>
                   dispatch({ type: "endSession", ...e, instant: new Date().toISOString(), today })
                 }

@@ -20,7 +20,9 @@ export function ActiveSession(props: {
   startedAt: string;
   timeZone: string;
   companion?: Suggestion;
-  onEnd: (e: { minutes: number; finished: boolean; breadcrumb?: string }) => void;
+  /** Set when the obligation is done in parts, in order (src/data/parts.ts). */
+  parts?: Step[] | null;
+  onEnd: (e: EndResult) => void;
   onCancel: () => void;
 }) {
   const { step } = props;
@@ -85,6 +87,8 @@ export function ActiveSession(props: {
       ) : (
         <EndForm
           defaultMinutes={Math.max(1, Math.round(elapsed / 60))}
+          parts={props.parts ?? null}
+          activeId={step.id}
           onSubmit={props.onEnd}
           onBack={() => setEnding(false)}
         />
@@ -93,9 +97,13 @@ export function ActiveSession(props: {
   );
 }
 
+type EndResult = { minutes: number; finished: boolean; breadcrumb?: string; reachedStepId?: string | null };
+
 function EndForm(props: {
   defaultMinutes: number;
-  onSubmit: (e: { minutes: number; finished: boolean; breadcrumb?: string }) => void;
+  parts: Step[] | null;
+  activeId: string;
+  onSubmit: (e: EndResult) => void;
   onBack: () => void;
 }) {
   // Kept as typed: a number state turns an emptied field into 0, and the
@@ -103,8 +111,15 @@ function EndForm(props: {
   const [minutes, setMinutes] = useState(String(props.defaultMinutes));
   const parsed = Number(minutes);
   const valid = minutes.trim() !== "" && Number.isFinite(parsed) && parsed >= 0;
-  const [finished, setFinished] = useState(false);
+  const [finishedToggle, setFinished] = useState(false);
   const [crumb, setCrumb] = useState("");
+  const parts = props.parts;
+  // Parts: start from the last part already done (nothing changes unless you pick a later one).
+  const [reached, setReached] = useState(() =>
+    parts ? (parts.filter((p) => p.status === "done").at(-1)?.id ?? "") : "",
+  );
+  const reachedIndex = parts ? parts.findIndex((p) => p.id === reached) : -1;
+  const finished = parts ? reachedIndex >= parts.findIndex((p) => p.id === props.activeId) : finishedToggle;
 
   return (
     <form
@@ -112,7 +127,12 @@ function EndForm(props: {
       onSubmit={(e) => {
         e.preventDefault();
         if (!valid) return;
-        props.onSubmit({ minutes: parsed, finished, breadcrumb: crumb });
+        props.onSubmit({
+          minutes: parsed,
+          finished,
+          breadcrumb: crumb,
+          ...(parts ? { reachedStepId: reached || null } : {}),
+        });
       }}
     >
       <label className="flex items-center gap-3 text-sm">
@@ -127,22 +147,46 @@ function EndForm(props: {
           className="w-24 rounded bg-zinc-800 px-2 py-1"
         />
       </label>
-      <div className="flex gap-2 text-sm">
-        <button
-          type="button"
-          onClick={() => setFinished(false)}
-          className={`rounded-lg px-3 py-1.5 ${!finished ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800"}`}
-        >
-          Not finished yet
-        </button>
-        <button
-          type="button"
-          onClick={() => setFinished(true)}
-          className={`rounded-lg px-3 py-1.5 ${finished ? "bg-emerald-400 text-zinc-900" : "bg-zinc-800"}`}
-        >
-          Step is done
-        </button>
-      </div>
+      {parts ? (
+        <label className="flex flex-col gap-1 text-sm">
+          Last part you fully finished
+          <select
+            value={reached}
+            onChange={(e) => setReached(e.target.value)}
+            className="rounded bg-zinc-800 px-2 py-1.5"
+          >
+            <option value="">None yet</option>
+            {parts.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+                {p.status === "done" ? " ✓" : ""}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-zinc-500">
+            {reached
+              ? `${parts[reachedIndex]?.title} and everything before it are marked done; the rest stay open.`
+              : "Nothing is marked done."}
+          </span>
+        </label>
+      ) : (
+        <div className="flex gap-2 text-sm">
+          <button
+            type="button"
+            onClick={() => setFinished(false)}
+            className={`rounded-lg px-3 py-1.5 ${!finished ? "bg-zinc-200 text-zinc-900" : "bg-zinc-800"}`}
+          >
+            Not finished yet
+          </button>
+          <button
+            type="button"
+            onClick={() => setFinished(true)}
+            className={`rounded-lg px-3 py-1.5 ${finished ? "bg-emerald-400 text-zinc-900" : "bg-zinc-800"}`}
+          >
+            Step is done
+          </button>
+        </div>
+      )}
       {!finished && (
         <textarea
           value={crumb}
