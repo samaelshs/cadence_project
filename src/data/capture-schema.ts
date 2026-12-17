@@ -75,6 +75,7 @@ export const ChangeSchema = z.discriminatedUnion("kind", [
     notes: opt(z.string()),
     appointmentId: opt(z.string()),
   }),
+  z.object({ kind: z.literal("add_feedback"), text: z.string() }),
 ]);
 
 export type Change = z.infer<typeof ChangeSchema>;
@@ -104,7 +105,8 @@ Change is one of (dates "YYYY-MM-DD", times "HH:MM" 24 h, local; "?" = may be nu
 {"kind":"add_appointment_prep","appointmentId":string,"items":string[]}
 {"kind":"add_appointment_note","appointmentId":string,"note":string}
 {"kind":"add_todo","title":string,"date":date,"time":time?,"notes":string?,"appointmentId":string? (when it's about an appointment)}
-{"kind":"add_checklist_item","title":string,"repeat":"once"|"daily","date":date? (for "once": the day, default today),"time":time?}`;
+{"kind":"add_checklist_item","title":string,"repeat":"once"|"daily","date":date? (for "once": the day, default today),"time":time?}
+{"kind":"add_feedback","text":string}`;
 
 /**
  * Read Claude's answer: the JSON object (tolerating code fences or text

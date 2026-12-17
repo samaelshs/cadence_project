@@ -5,6 +5,7 @@ import type { ISODateTime } from "@/domain/types";
 import { captureContext, toProposals, type Proposal } from "@/data/capture";
 import { captureStatus, sendCapture, type CaptureUsage } from "@/data/capture-client";
 import { MAX_TURNS, type CaptureTurn } from "@/data/capture-schema";
+import { feedbackText } from "@/data/feedback";
 import type { AppState } from "@/data/state";
 import { dispatch, useSyncStatus } from "@/data/store";
 
@@ -88,6 +89,17 @@ export function CaptureBox({ state, instant }: { state: AppState; instant: ISODa
   const submit = async () => {
     const note = text.trim();
     if (!note || busy) return;
+    // "feedback: …" goes straight to the feedback list, word for word: no Claude call.
+    const fb = asking ? null : feedbackText(note);
+    if (fb) {
+      dispatch({ type: "addFeedback", note: { id: rid("f"), at: new Date().toISOString(), text: fb } });
+      setText("");
+      setError(null);
+      setProposals([]);
+      setPicked(new Set());
+      setReply("Saved to app feedback.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

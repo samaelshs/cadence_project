@@ -389,6 +389,13 @@ export function toProposals(
           ];
           break;
         }
+        case "add_feedback": {
+          const text = c.text.trim();
+          label = `App feedback: “${text}”`;
+          if (!text) throw new Error("nothing to note");
+          actions = [{ type: "addFeedback", note: { id: newId("f"), at: instant, text } }];
+          break;
+        }
         case "add_appointment_note": {
           const a = s.appointments?.find((x) => x.id === c.appointmentId);
           label = `${a ? `${doctorName(a.doctorId)}, ${when(a.start)}` : "Appointment"}: note “${c.note}”`;

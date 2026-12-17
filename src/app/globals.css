@@ -14,7 +14,15 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Phones: never let one long word or link widen the page. A wider page
+   lets Android zoom out and "boost" some text blocks, so sizes go uneven. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
+  overflow-wrap: anywhere;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -22,4 +30,6 @@ body {
 
 button {
   cursor: pointer;
+  /* Short labels: never split "Add" into "Ad d" to fit. */
+  overflow-wrap: normal;
 }
