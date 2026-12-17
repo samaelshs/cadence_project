@@ -87,6 +87,11 @@ export interface Obligation {
    * the optional scope described in `note` is dropped.
    */
   scopeGate?: { date: ISODate; threshold: number; note: string };
+  /**
+   * Its steps are parts done in order (a study guide's chapters): ending a
+   * block asks which part was last finished (src/data/parts.ts).
+   */
+  partsInOrder?: boolean;
 }
 
 export type StepStatus = "todo" | "doing" | "done";

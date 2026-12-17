@@ -267,3 +267,15 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 1. **Grid and flex items don't shrink below their content by default** (`min-width: auto`). One unbreakable string sets the minimum width of the whole column. `minmax(0, 1fr)` or `min-width: 0` lets it shrink, and `overflow-wrap` lets the text break.
 2. **Text autosizing ("font boosting")**: mobile browsers enlarge text in wide blocks when the page is wider than the screen. `text-size-adjust: 100%` turns it off; keeping the page at screen width removes the cause.
 3. **A keyword beats a classifier when the user knows the intent**: a "feedback:" prefix is free, instant and never misfiled; the model is only the fallback for natural phrasing.
+
+## 2026-12-17 — Study guides in parts
+
+**Fixed**
+- The thesis and SE guides were one repeating "next section" step. Ending one block with "done" ticked the only step, and a guide whose steps are all done counts as fully done, so a 14-hour guide jumped to 100%.
+
+**Built**
+- `src/data/parts.ts`: an obligation done in parts, in order (`partsInOrder`, or each step waiting for the one before). Ending a block asks for the last part fully finished; it and every earlier part are marked done, the rest stay open. The guides are now numbered parts (thesis 10, DS 11, CC 8, SE 6); 4 tests.
+
+**Concepts to learn**
+1. **Model the real unit of progress**: a placeholder step ("next section") hides how much is left, so any rule built on step counts goes wrong.
+2. **Ask for a high-water mark, not a checkbox**: "the last part fully done" is one answer that settles every earlier part, and it's easy to answer honestly when you're halfway through the next one.

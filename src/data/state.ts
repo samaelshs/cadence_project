@@ -12,6 +12,7 @@ import type {
 } from "@/domain/types";
 import { setPrepDone, upsertAppointment, upsertDoctor, type Appointment, type Doctor } from "./appointments";
 import { deleteTodo, setTodoDone, upsertTodo, type Todo } from "./todos";
+import { orderedParts, partsDoneThrough } from "./parts";
 import { addFeedback, deleteFeedback, setFeedbackDone, type FeedbackNote } from "./feedback";
 import { setDoses, setDoseTime, upsertMedication, type DoseLog, type Medication } from "./meds";
 import { liveWindows, type FocusPlan } from "./focus";
@@ -252,6 +253,11 @@ export function endSession(
     minutes: number;
     finished: boolean;
     breadcrumb?: string;
+    /**
+     * For an obligation done in parts: the last part fully finished (null:
+     * none yet). It and every earlier part are marked done.
+     */
+    reachedStepId?: string | null;
   },
 ): AppState {
   const active = state.active;
@@ -262,18 +268,21 @@ export function endSession(
 
   const minutes = Math.max(0, Math.round(end.minutes));
   const breadcrumb = end.breadcrumb?.trim() || undefined;
+  const parts = end.reachedStepId !== undefined ? orderedParts(state, obligation.id) : null;
+  const doneIds = parts
+    ? partsDoneThrough(parts, end.reachedStepId ?? null)
+    : new Set(end.finished ? [step.id] : []);
+  const finished = doneIds.has(step.id);
 
   return {
     ...state,
     active: undefined,
     steps: state.steps.map((s) =>
-      s.id === step.id
-        ? {
-            ...s,
-            status: end.finished ? "done" : "doing",
-            breadcrumb: end.finished ? undefined : breadcrumb,
-          }
-        : s,
+      doneIds.has(s.id)
+        ? { ...s, status: "done", breadcrumb: undefined }
+        : s.id === step.id
+          ? { ...s, status: "doing", breadcrumb }
+          : s,
     ),
     obligations: state.obligations.map((o) =>
       o.id === obligation.id ? { ...o, doneHours: Math.round((o.doneHours + minutes / 60) * 100) / 100 } : o,
@@ -287,7 +296,7 @@ export function endSession(
         startedAt: active.startedAt,
         endedAt: end.instant,
         minutes,
-        finished: end.finished,
+        finished,
         breadcrumb,
       },
     ],
@@ -395,6 +404,7 @@ export type Action =
       minutes: number;
       finished: boolean;
       breadcrumb?: string;
+      reachedStepId?: string | null;
     }
   | { type: "cantNow"; reason: CantNowReason; instant: ISODateTime; today: ISODate; stepId?: string }
   | { type: "clearConstraints" }
