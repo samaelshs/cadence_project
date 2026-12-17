@@ -12,6 +12,7 @@ import type {
 } from "@/domain/types";
 import { setPrepDone, upsertAppointment, upsertDoctor, type Appointment, type Doctor } from "./appointments";
 import { deleteTodo, setTodoDone, upsertTodo, type Todo } from "./todos";
+import { addFeedback, deleteFeedback, setFeedbackDone, type FeedbackNote } from "./feedback";
 import { setDoses, setDoseTime, upsertMedication, type DoseLog, type Medication } from "./meds";
 import { liveWindows, type FocusPlan } from "./focus";
 import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
@@ -74,6 +75,8 @@ export interface AppState extends Seed {
   hiddenRoutines?: string[];
   /** Overrides for the dose-timed peaks (defaults in src/data/focus.ts). */
   focusPlan?: Partial<FocusPlan>;
+  /** Feedback about the app itself (src/data/feedback.ts). */
+  feedback?: FeedbackNote[];
 }
 
 export interface ActiveSession {
@@ -422,7 +425,10 @@ export type Action =
   | { type: "setEventMark"; key: string; mark: EventMark | null }
   | { type: "upsertMyRoutine"; routine: Routine }
   | { type: "removeRoutine"; id: string }
-  | { type: "setDoseTime"; id: string; date: ISODate; at: ISODateTime };
+  | { type: "setDoseTime"; id: string; date: ISODate; at: ISODateTime }
+  | { type: "addFeedback"; note: FeedbackNote }
+  | { type: "setFeedbackDone"; id: string; done: boolean }
+  | { type: "deleteFeedback"; id: string };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -492,5 +498,11 @@ export function reduce(state: AppState, a: Action): AppState {
       return removeRoutine(state, a.id);
     case "setDoseTime":
       return setDoseTime(state, a.id, a.date, a.at);
+    case "addFeedback":
+      return addFeedback(state, a.note);
+    case "setFeedbackDone":
+      return setFeedbackDone(state, a.id, a.done);
+    case "deleteFeedback":
+      return deleteFeedback(state, a.id);
   }
 }

@@ -254,3 +254,16 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 1. **Heartbeats**: a job that fails silently needs a "last seen" signal that someone looks at. No output is not evidence of health.
 2. **Thresholds with slack**: one missed run (a cold start) is normal; two in a row is a fault. Alert on the second.
 3. **Status data stays out of the main document**: writing "last ran" into the synced state would bump its revision every 15 minutes and clash with edits on the phone. A separate table keeps them apart.
+
+## 2026-12-17 — Phone layout and app feedback
+
+**Fixed**
+- One long word or link in a card made the main grid wider than the phone. Android then let the page zoom out and enlarged some text blocks, so sizes went uneven below the trackers. The grid columns can now shrink (`minmax(0, 1fr)`, `min-w-0`), long words wrap, and text size adjustment is off.
+
+**Built**
+- `src/data/feedback.ts`, `FeedbackPanel`: "feedback: …" in Verse saves to a separate list; Verse's `add_feedback` does the same for natural phrasing; 3 tests.
+
+**Concepts to learn**
+1. **Grid and flex items don't shrink below their content by default** (`min-width: auto`). One unbreakable string sets the minimum width of the whole column. `minmax(0, 1fr)` or `min-width: 0` lets it shrink, and `overflow-wrap` lets the text break.
+2. **Text autosizing ("font boosting")**: mobile browsers enlarge text in wide blocks when the page is wider than the screen. `text-size-adjust: 100%` turns it off; keeping the page at screen width removes the cause.
+3. **A keyword beats a classifier when the user knows the intent**: a "feedback:" prefix is free, instant and never misfiled; the model is only the fallback for natural phrasing.

@@ -22,6 +22,7 @@ import { Reports } from "./Reports";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
+import { FeedbackPanel } from "./FeedbackPanel";
 import { MedsPanel } from "./MedsPanel";
 import { TrackRail } from "./TrackRail";
 import { BusyButton, CapacityInfo, NextUp, PausedCard, WindowInfo } from "./Schedule";
@@ -140,8 +141,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
       ) : view === "reports" ? (
         <Reports state={state} today={today} instant={instant} onClose={() => setView("now")} />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-          <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-w-0 flex-col gap-3">
             {active && activeStep && activeOb ? (
               <ActiveSession
                 step={activeStep}
@@ -231,7 +232,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
             )}
           </div>
 
-          <aside className="flex flex-col gap-3">
+          <aside className="flex min-w-0 flex-col gap-3">
             <CalendarPanel
               state={state}
               today={today}
@@ -270,6 +271,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               today={today}
               onResolve={(id) => dispatch({ type: "setWaitingResolved", id, resolved: true })}
             />
+            <FeedbackPanel state={state} />
           </aside>
         </div>
       )}
