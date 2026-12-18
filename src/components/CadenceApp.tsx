@@ -77,14 +77,21 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-xl font-bold tracking-tight">Cadence</h1>
-        <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
-          <nav className="flex gap-1" aria-label="Views">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 text-sm text-zinc-400">
+          {/* Phones: the tabs scroll sideways instead of widening the page. */}
+          <nav
+            className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-label="Views"
+          >
             {VIEWS.map((v) => (
               <button
                 key={v}
-                onClick={() => setView(v)}
+                onClick={(e) => {
+                  setView(v);
+                  e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+                }}
                 aria-pressed={view === v}
-                className={`rounded-lg border px-3 py-1 capitalize ${
+                className={`shrink-0 rounded-lg border px-3 py-1 capitalize ${
                   view === v
                     ? "border-zinc-500 bg-zinc-800 text-zinc-100"
                     : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
