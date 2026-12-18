@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import example from "../../seed/example.json";
 import type { Seed } from "@/domain/types";
 import { dueReminders } from "./reminders";
-import { initState, reduce, type AppState } from "./state";
+import { initState, mergeSeed, reduce, type AppState } from "./state";
 import { mondayOf, weeklyReview } from "./weekly";
 
 // Week under review: Monday 2026-12-14 to Sunday 2026-12-20 (Athens, UTC+2).
@@ -86,5 +86,37 @@ describe("weekly review notification", () => {
     expect(keys(SUN, "15:50").some((x) => x.key.startsWith("weekly:"))).toBe(false);
     expect(keys("2026-12-19", "16:10").some((x) => x.key.startsWith("weekly:"))).toBe(false);
     expect(keys(SUN, "17:00", ["weekly:2026-12-14"]).some((x) => x.key.startsWith("weekly:"))).toBe(false);
+  });
+});
+
+describe("weekly review: blocks on steps that were removed", () => {
+  const SUN = "2026-12-20";
+  const without = (id: string): Seed => ({ ...seed, steps: seed.steps.filter((x) => x.id !== id) });
+  const row = (s: AppState, id: string) =>
+    weeklyReview(s, "2026-12-14", SUN, at(SUN, "16:00")).worked.find((r) => r.id === id);
+
+  it("a block keeps its obligation when a seed merge drops the step", () => {
+    const s = mergeSeed(work(initState(seed), "a1", "2026-12-15", 45, true), without("a1"));
+    expect(s.steps.some((x) => x.id === "a1")).toBe(false);
+    expect(row(s, "algo-guide")?.minutes).toBe(45);
+  });
+
+  it("an older block without one gets it from the step before the merge removes it", () => {
+    const old = work(initState(seed), "a1", "2026-12-15", 45, true);
+    const legacy = { ...old, sessions: old.sessions.map((x) => ({ ...x, obligationId: undefined })) };
+    expect(row(mergeSeed(legacy, without("a1")), "algo-guide")?.minutes).toBe(45);
+  });
+
+  it("a block whose step is already gone still counts in the week's total", () => {
+    const old = work(initState(seed), "a1", "2026-12-15", 45, true);
+    const orphan = {
+      ...old,
+      steps: old.steps.filter((x) => x.id !== "a1"),
+      sessions: old.sessions.map((x) => ({ ...x, obligationId: undefined })),
+    };
+    const r = weeklyReview(orphan, "2026-12-14", SUN, at(SUN, "16:00"));
+    expect(r.totalMinutes).toBe(45);
+    expect(r.unmatchedMinutes).toBe(45);
+    expect(r.sessions).toBe(1);
   });
 });

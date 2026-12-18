@@ -279,3 +279,17 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 **Concepts to learn**
 1. **Model the real unit of progress**: a placeholder step ("next section") hides how much is left, so any rule built on step counts goes wrong.
 2. **Ask for a high-water mark, not a checkbox**: "the last part fully done" is one answer that settles every earlier part, and it's easy to answer honestly when you're halfway through the next one.
+
+## 2026-12-18 — Weekly review
+
+**Built**
+- `src/data/weekly.ts`, `WeeklyReview`: a read-only report per Monday–Sunday week, and a Sunday 16:00 notification that opens it ([ADR 0015](decisions/0015-weekly-review.md)). Steps now keep the day they were done (`doneOn`).
+
+**Fixed**
+- Blocks were matched to their obligation through their step, so removing a step (the seed change that split the guides into parts) lost that block's time from the review. Blocks now record the obligation themselves, and seed merges fill it in on older blocks first.
+- The notification's `?review=week` link stayed in the address and kept reopening the review; it's cleared after use.
+
+**Concepts to learn**
+1. **Store the fact you'll report on, not just a pointer to it**: a log entry that only names a step depends on that step existing forever. Copying the obligation id onto the entry (a little denormalisation) keeps history intact when the plan changes.
+2. **Migrate before you delete**: when a merge is about to drop records, first copy what other records need from them.
+3. **One-shot URL parameters**: a link that triggers something once (open this tab) should be removed with `history.replaceState`, or every reload repeats it.
