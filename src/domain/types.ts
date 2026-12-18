@@ -117,6 +117,8 @@ export interface Step {
   waitMinutes?: number;
   /** Where I stopped last time and what to do next. Written on exit. */
   breadcrumb?: string;
+  /** The day it was marked done (for the weekly review); older steps have none. */
+  doneOn?: ISODate;
 }
 
 /** Something steps depend on that can go down (Azure, the lab, a person). */

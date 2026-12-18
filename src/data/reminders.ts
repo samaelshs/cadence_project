@@ -1,6 +1,6 @@
 import { dispatch as rank } from "@/engine/dispatch";
 import { computeSlack, creditFinished } from "@/engine/slack";
-import { addDays, currentWindow, daysBetween, isSleep, parseClock, toLocal } from "@/engine/time";
+import { addDays, currentWindow, daysBetween, isSleep, parseClock, toLocal, weekday } from "@/engine/time";
 
 const clockOf = (iso: string, tz: string) =>
   new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(Date.parse(iso));
@@ -12,6 +12,7 @@ import { dueDoses, scheduledOn } from "./meds";
 import { checklistFor } from "./checklist";
 import { FOCUS_NUDGES_MIN, focusDay, focusDoseNudge, liveWindows } from "./focus";
 import { scheduleGate } from "./schedule";
+import { mondayOf, WEEKLY_REVIEW_AT } from "./weekly";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
 /**
@@ -35,6 +36,8 @@ export interface Reminder {
   dose?: { ids: string[]; date: string };
   /** Notification tag: a newer reminder with the same tag replaces the old one. */
   tag?: string;
+  /** Where tapping the notification opens the app (default "/"). */
+  url?: string;
 }
 
 /** A routine nudge goes out this long after its target time, if not ticked. */
@@ -252,6 +255,18 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
       body: `${t.totalMl} / ${t.targetMl} ml today · ${ago >= 90 ? `${Math.round(ago / 60)} h` : `${ago} min`} since the last one.`,
       silent: !!state.active || !!inEvent,
       water: { glassMl: water.glassMl },
+    });
+  }
+
+  // 4b. Weekly review: once, on Sunday afternoon (ADR 0015). Just a note that it's ready.
+  if (weekday(today) === 0 && minutes >= parseClock(WEEKLY_REVIEW_AT)) {
+    add({
+      key: `weekly:${mondayOf(today)}`,
+      title: "Your weekly review is ready",
+      body: "Career planner check-in first (20 min), then what moved this week and what didn't.",
+      silent: !!state.active || !!inEvent,
+      tag: "weekly",
+      url: "/?review=week",
     });
   }
 

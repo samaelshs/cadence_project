@@ -51,6 +51,7 @@ async function tick() {
         title: r.title,
         body: r.body,
         tag: r.water ? "water" : (r.tag ?? r.key), // a newer nudge of the same kind replaces the old one
+        url: r.url,
         urgent: r.urgent,
         silent: r.silent,
         water: r.water && {

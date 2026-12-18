@@ -19,6 +19,7 @@ import { Drawer, NowCard, PickYourself } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
 import { Reports } from "./Reports";
+import { WeeklyReview } from "./WeeklyReview";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
@@ -32,13 +33,18 @@ import { useClock } from "./useClock";
 const fmtHM = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-type View = "now" | "plan" | "appointments" | "reports";
-const VIEWS: View[] = ["now", "plan", "appointments", "reports"];
+type View = "now" | "plan" | "appointments" | "reports" | "review";
+const VIEWS: View[] = ["now", "plan", "appointments", "reports", "review"];
 
 export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource }) {
   const state = useCadence(seed, source);
   const clock = useClock(state?.settings.timeZone);
-  const [view, setView] = useState<View>("now");
+  // From the Sunday notification: ?review=week opens the weekly review.
+  const [view, setView] = useState<View>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("review") === "week"
+      ? "review"
+      : "now",
+  );
   if (!state || !clock) {
     return <main className="p-6 text-zinc-500">Loading…</main>;
   }
@@ -139,6 +145,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         <Planner state={state} today={today} onClose={() => setView("now")} />
       ) : view === "appointments" ? (
         <Appointments state={state} today={today} instant={instant} onClose={() => setView("now")} />
+      ) : view === "review" ? (
+        <WeeklyReview state={state} today={today} instant={instant} onClose={() => setView("now")} />
       ) : view === "reports" ? (
         <Reports state={state} today={today} instant={instant} onClose={() => setView("now")} />
       ) : (
