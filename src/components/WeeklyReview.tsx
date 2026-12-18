@@ -113,6 +113,12 @@ export function WeeklyReview(props: {
           {hm(r.totalMinutes)} logged in {r.sessions} {r.sessions === 1 ? "block" : "blocks"}
           {r.busyMinutes > 0 && <> · {hm(r.busyMinutes)} marked busy</>}
         </p>
+        {r.unmatchedMinutes > 0 && (
+          <p className="mt-1 text-xs text-zinc-500">
+            Includes {hm(r.unmatchedMinutes)} on steps that have since been removed, so it isn&apos;t listed
+            below.
+          </p>
+        )}
       </div>
 
       {r.needsAttention.length > 0 && (

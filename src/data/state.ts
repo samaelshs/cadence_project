@@ -87,6 +87,8 @@ export interface ActiveSession {
 
 export interface SessionLog {
   stepId: string;
+  /** Kept on the block itself, so it still counts if the step is later removed. Older blocks may lack it. */
+  obligationId?: string;
   trackId: string;
   startedAt: ISODateTime;
   endedAt: ISODateTime;
@@ -154,10 +156,17 @@ export function mergeSeed(state: AppState, seed: Seed, source: SeedSource = "per
     return [...out, ...fromState.filter((x) => owned.has(x.id) && !inSeed.has(x.id))];
   };
 
+  // Before steps are replaced, note on each older block which obligation it
+  // was for: a step the new seed drops would otherwise take its time with it.
+  const obligationOf = new Map(state.steps.map((s) => [s.id, s.obligationId]));
+
   return {
     ...state,
     seedStamp: stamp(seed),
     seedSource: source,
+    sessions: state.sessions.map((s) =>
+      s.obligationId || !obligationOf.has(s.stepId) ? s : { ...s, obligationId: obligationOf.get(s.stepId) },
+    ),
     settings: structuredClone(seed.settings),
     tracks: structuredClone(seed.tracks),
     routines: structuredClone(seed.routines),
@@ -293,6 +302,7 @@ export function endSession(
       ...state.sessions,
       {
         stepId: step.id,
+        obligationId: obligation.id,
         trackId: obligation.trackId,
         startedAt: active.startedAt,
         endedAt: end.instant,

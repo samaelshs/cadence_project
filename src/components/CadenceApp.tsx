@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Seed } from "@/domain/types";
 import { effectiveCapacity } from "@/data/calendar";
 import { scheduleGate } from "@/data/schedule";
@@ -45,6 +45,11 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
       ? "review"
       : "now",
   );
+  // Opened once: drop ?review=week so a reload or reopening the app starts on "now".
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("review"))
+      history.replaceState(null, "", window.location.pathname);
+  }, []);
   if (!state || !clock) {
     return <main className="p-6 text-zinc-500">Loading…</main>;
   }

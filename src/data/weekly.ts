@@ -44,6 +44,8 @@ export interface WeeklyReview {
   /** The week isn't over yet. */
   partial: boolean;
   totalMinutes: number;
+  /** Part of totalMinutes on blocks whose step no longer exists (not in any row). */
+  unmatchedMinutes: number;
   sessions: number;
   busyMinutes: number;
   /** Everything with time logged or a step done this week, most time first. */
@@ -74,11 +76,19 @@ export function weeklyReview(
   const last = new Map<string, ISODate>();
   const finishedInWeek = new Set<string>();
   let sessions = 0;
+  let unmatched = 0;
   for (const s of state.sessions) {
-    const ob = obligationOfStep.get(s.stepId);
-    if (!ob) continue;
+    const ob = s.obligationId ?? obligationOfStep.get(s.stepId);
     const d = toLocal(new Date(s.startedAt), tz).date;
     if (d > weekEnd) continue;
+    if (!ob) {
+      // The step was removed and the block predates obligationId: still time worked this week.
+      if (inWeek(d)) {
+        unmatched += s.minutes;
+        sessions++;
+      }
+      continue;
+    }
     if ((last.get(ob) ?? "") < d) last.set(ob, d);
     if (!inWeek(d)) continue;
     minutes.set(ob, (minutes.get(ob) ?? 0) + s.minutes);
@@ -136,7 +146,8 @@ export function weeklyReview(
     weekStart,
     weekEnd,
     partial: today <= weekEnd,
-    totalMinutes: [...minutes.values()].reduce((a, b) => a + b, 0),
+    totalMinutes: [...minutes.values()].reduce((a, b) => a + b, unmatched),
+    unmatchedMinutes: unmatched,
     sessions,
     busyMinutes: busyDays > 0 ? busyReport(state, upTo, instant, busyDays).daily.reduce((s, d) => s + d.minutes, 0) : 0,
     worked: rows.filter(touched).sort((a, b) => b.minutes - a.minutes),
