@@ -175,6 +175,7 @@ export function mergeSeed(state: AppState, seed: Seed, source: SeedSource = "per
         ...f,
         status: o.status === "todo" ? f.status : o.status,
         breadcrumb: o.breadcrumb ?? f.breadcrumb,
+        doneOn: o.doneOn ?? f.doneOn,
       })),
       seed.steps,
       state.steps,
@@ -279,7 +280,7 @@ export function endSession(
     active: undefined,
     steps: state.steps.map((s) =>
       doneIds.has(s.id)
-        ? { ...s, status: "done", breadcrumb: undefined }
+        ? { ...s, status: "done", breadcrumb: undefined, doneOn: s.status === "done" ? s.doneOn : end.today }
         : s.id === step.id
           ? { ...s, status: "doing", breadcrumb }
           : s,

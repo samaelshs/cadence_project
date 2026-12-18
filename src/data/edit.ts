@@ -70,7 +70,11 @@ export function upsertStep(state: AppState, s: Step): AppState {
     firstAction: s.firstAction.trim(),
     blockedBy: s.blockedBy.filter((id) => state.steps.some((x) => x.id === id)),
   };
-  const exists = state.steps.some((x) => x.id === s.id);
+  const prev = state.steps.find((x) => x.id === s.id);
+  // Keep the day it was done while it stays done; the edit form doesn't carry it.
+  if (clean.status === "done" && prev?.status === "done" && !clean.doneOn) clean.doneOn = prev.doneOn;
+  if (clean.status !== "done") delete clean.doneOn;
+  const exists = !!prev;
   return {
     ...state,
     edited: own(state, s.id),
