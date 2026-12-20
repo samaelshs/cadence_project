@@ -110,3 +110,18 @@ Costs real money per use (roughly €1 a month with heavy use). Two limits prote
 5. Sign in, and a **Tell Cadence…** box appears under the account bar. The small line under it shows this month's spend.
 
 If the key leaks, delete it in the Anthropic Console and create a new one.
+
+## 10. Daily snapshots and restore
+
+Needs the reminder schedule from section 6 (the snapshots are taken by the same 15-minute job). Background: [ADR 0017](decisions/0017-snapshots.md).
+
+1. **Supabase → SQL Editor**: run [`supabase/migrations/0006_state_snapshots.sql`](../supabase/migrations/0006_state_snapshots.sql). Expect "Success. No rows returned".
+2. Deploy. From 03:00 your local time, the next tick takes the day's snapshot (within 15 minutes). The tick's response now includes `"snapshots":{"taken":…,"pruned":…}`, visible in `net._http_response`.
+3. To check:
+
+```sql
+select id, day, kind, taken_at, rev, pg_size_pretty(length(state::text)::bigint) as size
+from public.state_snapshots order by taken_at desc limit 5;
+```
+
+4. In the app: footer → **Your data** lists the snapshots, with download and restore. Restoring keeps the current data as a "before a restore" snapshot first, so a restore can be undone by restoring that one.

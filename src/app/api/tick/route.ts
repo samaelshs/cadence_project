@@ -3,6 +3,7 @@ import type { AppState } from "@/data/state";
 import { adminClient, bearerMatches, sendToUser } from "@/server/push";
 import { refreshCalendar, usersDueForRefresh } from "@/server/calendar";
 import { signDoseToken, signWaterToken } from "@/server/water";
+import { takeSnapshots } from "@/server/snapshots";
 
 /** Calendar refreshes can take a few seconds per feed. */
 export const maxDuration = 60;
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 async function tick() {
   const sb = adminClient();
   const instant = new Date().toISOString();
-  const { data: docs, error } = await sb.from("app_state").select("user_id, state");
+  const { data: docs, error } = await sb.from("app_state").select("user_id, rev, state");
   if (error) throw error;
 
   // Forget sent reminders after two weeks (an unresolved chase re-fires then).
@@ -83,6 +84,14 @@ async function tick() {
     if (statusError) console.error("tick status not saved", statusError.message);
   }
 
+  // Daily snapshots (ADR 0017), after the reminders so they never delay them.
+  // Never fails the tick (e.g. before migration 0006 has been run).
+  const snapshots = await takeSnapshots(
+    sb,
+    (docs ?? []).map((d) => ({ user_id: d.user_id, rev: Number(d.rev), state: d.state as AppState })),
+    instant,
+  );
+
   // After the reminders, so they're never delayed by a slow calendar.
   // Never fails the tick (e.g. before migration 0003 has been run).
   let calendars = 0;
@@ -99,5 +108,5 @@ async function tick() {
     }
   }
 
-  return { users: docs?.length ?? 0, sent, calendars, at: instant };
+  return { users: docs?.length ?? 0, sent, snapshots, calendars, at: instant };
 }

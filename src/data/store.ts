@@ -36,6 +36,8 @@ let local: Local | null = null;
 let status: SyncStatus = { mode: "local", phase: "idle", pending: 0 };
 let userId: string | null = null;
 let started = false;
+/** Bumped when the local copy is replaced wholesale (restore): an older sync's result is then dropped. */
+let generation = 0;
 const listeners = new Set<() => void>();
 
 const emit = () => listeners.forEach((l) => l());
@@ -99,11 +101,55 @@ export function reset(seed: Seed, source: SeedSource) {
   scheduleSync(0);
 }
 
+/** This device's copy, for "Download my data". */
+export const currentLocal = (): Local | null => local;
+
+/**
+ * Take a restored document (ADR 0017): replace this device's copy and drop
+ * its unsynced actions, as the user confirmed. A sync still in flight from
+ * before is ignored.
+ */
+export function replaceLocal(next: Local) {
+  generation++;
+  local = next;
+  write();
+  setStatus({ phase: "idle", lastOutcome: "pulled", lastSyncedAt: new Date().toISOString(), message: undefined });
+}
+
+/** The signed-in user's access token, for the app's own API routes. */
+export async function accessToken(): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb || !userId) return null;
+  const { data } = await sb.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
 // ------------------------------------------------------------ sync
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running = false;
 let again = false;
+/** While a restore runs, no sync starts, so none can save this device's old actions on top of it. */
+let paused = false;
+/** Resolves when the sync in flight (if any) has finished. */
+let idle: Promise<void> = Promise.resolve();
+let markIdle = () => {};
+
+/**
+ * Run `fn` (a restore) with syncing paused: waits for a sync in flight,
+ * keeps new ones from starting, and syncs again afterwards.
+ */
+export async function withSyncPaused<T>(fn: () => Promise<T>): Promise<T> {
+  paused = true;
+  clearTimeout(timer);
+  try {
+    await idle;
+    return await fn();
+  } finally {
+    paused = false;
+    scheduleSync(0);
+  }
+}
 
 function scheduleSync(delay: number) {
   clearTimeout(timer);
@@ -117,16 +163,19 @@ export function syncNow(): Promise<void> {
 
 async function runSync() {
   const sb = getSupabase();
-  if (!sb || !userId || !local) return;
+  if (!sb || !userId || !local || paused) return;
   if (running) {
     again = true;
     return;
   }
   running = true;
+  idle = new Promise((resolve) => (markIdle = resolve));
   const snapshot = local;
+  const gen = generation;
   setStatus({ phase: "syncing" });
   try {
     const result = await syncOnce(snapshot, supabaseRemote(sb, userId));
+    if (gen !== generation) return; // replaced by a restore meanwhile: this result is stale
     // Actions taken while the request was in flight: replay them on the result.
     const extra = local.pending.slice(snapshot.pending.length);
     local = {
@@ -145,12 +194,14 @@ async function runSync() {
           : undefined,
     });
   } catch (e) {
+    if (gen !== generation) return;
     setStatus({
       phase: navigator.onLine ? "error" : "offline",
       message: e instanceof Error ? e.message : String(e),
     });
   } finally {
     running = false;
+    markIdle();
     if (again || (local?.pending.length ?? 0) > snapshot.pending.length) {
       again = false;
       scheduleSync(500);
