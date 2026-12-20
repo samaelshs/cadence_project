@@ -20,6 +20,15 @@ import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
 import { removeRoutine, upsertMyRoutine } from "./checklist";
+import {
+  logTally,
+  removeTally,
+  removeTallyEntry,
+  reorderTallies,
+  upsertTally,
+  type Tally,
+  type TallyEntry,
+} from "./tallies";
 import { endBusy, scheduleGate, setEventMark, upsertBusy, type BusyBlock, type EventMark } from "./schedule";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 import { creditFinished } from "@/engine/slack";
@@ -78,6 +87,9 @@ export interface AppState extends Seed {
   focusPlan?: Partial<FocusPlan>;
   /** Feedback about the app itself (src/data/feedback.ts). */
   feedback?: FeedbackNote[];
+  /** One-tap habit counters and their entries (ADR 0016). */
+  tallies?: Tally[];
+  tallyLog?: TallyEntry[];
 }
 
 export interface ActiveSession {
@@ -449,7 +461,12 @@ export type Action =
   | { type: "setDoseTime"; id: string; date: ISODate; at: ISODateTime }
   | { type: "addFeedback"; note: FeedbackNote }
   | { type: "setFeedbackDone"; id: string; done: boolean }
-  | { type: "deleteFeedback"; id: string };
+  | { type: "deleteFeedback"; id: string }
+  | { type: "upsertTally"; tally: Tally }
+  | { type: "removeTally"; id: string }
+  | { type: "reorderTallies"; ids: string[] }
+  | { type: "logTally"; entry: TallyEntry }
+  | { type: "removeTallyEntry"; id: string };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -525,5 +542,15 @@ export function reduce(state: AppState, a: Action): AppState {
       return setFeedbackDone(state, a.id, a.done);
     case "deleteFeedback":
       return deleteFeedback(state, a.id);
+    case "upsertTally":
+      return upsertTally(state, a.tally);
+    case "removeTally":
+      return removeTally(state, a.id);
+    case "reorderTallies":
+      return reorderTallies(state, a.ids);
+    case "logTally":
+      return logTally(state, a.entry);
+    case "removeTallyEntry":
+      return removeTallyEntry(state, a.id);
   }
 }

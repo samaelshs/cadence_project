@@ -2,6 +2,7 @@ import type { ISODate, ISODateTime, Obligation } from "@/domain/types";
 import { creditFinished, drivingDeadline } from "@/engine/slack";
 import { addDays, daysBetween, toLocal, weekday } from "@/engine/time";
 import { busyReport } from "./schedule";
+import { tallyWeek, type TallyWeekRow } from "./tallies";
 import type { AppState } from "./state";
 
 /**
@@ -54,6 +55,8 @@ export interface WeeklyReview {
   needsAttention: WeeklyRow[];
   /** Long-term and nothing logged this week, longest untouched first. */
   untouched: WeeklyRow[];
+  /** Tallies this week (ADR 0016); empty when there are none or nothing was logged. */
+  tallies: TallyWeekRow[];
 }
 
 const isLongTerm = (o: Obligation, daysLeft: number | undefined) =>
@@ -157,5 +160,6 @@ export function weeklyReview(
     untouched: open
       .filter((r) => r.longTerm && !(r.deadline && r.deadline.daysLeft <= LONG_TERM_DAYS))
       .sort(neverFirst),
+    tallies: tallyWeek(state, weekStart, instant),
   };
 }

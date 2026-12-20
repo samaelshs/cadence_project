@@ -293,3 +293,15 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 1. **Store the fact you'll report on, not just a pointer to it**: a log entry that only names a step depends on that step existing forever. Copying the obligation id onto the entry (a little denormalisation) keeps history intact when the plan changes.
 2. **Migrate before you delete**: when a merge is about to drop records, first copy what other records need from them.
 3. **One-shot URL parameters**: a link that triggers something once (open this tab) should be removed with `history.replaceState`, or every reload repeats it.
+
+## 2026-12-20 — Tallies
+
+**Built**
+- `src/data/tallies.ts`, `Tallies` panel: one-tap habit counters defined in the app, with an optional daily limit and streak threshold, undo, a weekly review card, a 14-day report and an Android app shortcut ([ADR 0016](decisions/0016-tallies.md)); 15 tests.
+
+**Concepts to learn**
+1. **Log events, derive the numbers**: storing each tap (id + time) instead of a count per day keeps undo exact, keeps the time of day, and lets every view (today, week, 14 days, streaks) be a pure function over the same log.
+2. **Idempotent actions by id**: a random UUID per entry means a replayed or duplicated `logTally` is recognised and counted once, which is what makes offline sync safe.
+3. **Commutative-ish reorders**: `reorderTallies` names the order it wants but keeps anything it doesn't know about at the end, so a reorder replayed after another device added a tally doesn't delete it.
+4. **Web app manifest shortcuts**: the long-press menu on an installed PWA comes from `shortcuts` in the manifest. The manifest is static and the same for every user, so per-user items can't go there; a shortcut to a panel plus a one-shot URL parameter can.
+5. **Feedback at the moment of action vs. after the fact**: a warning while you tap is useful; a push later only adds noise (ADR 0004).

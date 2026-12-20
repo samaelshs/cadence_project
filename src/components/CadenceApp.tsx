@@ -15,6 +15,7 @@ import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
 import { CalendarPanel } from "./CalendarPanel";
 import { Hydration } from "./Hydration";
+import { Tallies } from "./Tallies";
 import { Drawer, NowCard, PickYourself } from "./NowCard";
 import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
@@ -284,6 +285,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               onRemove={(id) => dispatch({ type: "removeRoutine", id })}
             />
             <Hydration state={state} instant={instant} />
+            <Tallies state={state} instant={instant} />
             <Fillers
               fillers={state.fillers}
               onProgress={(id, progress) => dispatch({ type: "setFillerProgress", id, progress })}
