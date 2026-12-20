@@ -34,6 +34,8 @@ export interface Reminder {
   water?: { glassMl: number };
   /** A medication reminder: the notification gets a "Taken" button. */
   dose?: { ids: string[]; date: string };
+  /** A block-overrun reminder: the block it's about (cleared once that block is closed). */
+  overrun?: { startedAt: string };
   /** Notification tag: a newer reminder with the same tag replaces the old one. */
   tag?: string;
   /** Where tapping the notification opens the app (default "/"). */
@@ -83,6 +85,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
             title: i === 0 ? "Block time is up" : "Still going: close the block",
             body: `${step.title}: planned ${step.minutes} min, now ${Math.round(elapsed)}. Write your breadcrumb and take the break.`,
             urgent: i > 0,
+            overrun: { startedAt: state.active!.startedAt },
           });
         }
       });

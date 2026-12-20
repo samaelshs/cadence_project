@@ -305,3 +305,15 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 3. **Commutative-ish reorders**: `reorderTallies` names the order it wants but keeps anything it doesn't know about at the end, so a reorder replayed after another device added a tally doesn't delete it.
 4. **Web app manifest shortcuts**: the long-press menu on an installed PWA comes from `shortcuts` in the manifest. The manifest is static and the same for every user, so per-user items can't go there; a shortcut to a panel plus a one-shot URL parameter can.
 5. **Feedback at the moment of action vs. after the fact**: a warning while you tap is useful; a push later only adds noise (ADR 0004).
+
+## 2026-12-20 — Resolved notifications close by themselves
+
+**Fixed**
+- Hydration, medication and block-overrun notifications stayed in the Android tray after the thing was done in the app. Each notification now carries the data to judge it; the app closes the resolved ones (`isResolved`, `useNotificationCleanup`), and the service worker closes related ones after "Taken" / "Drank" / "Skip"; 11 tests.
+
+**Concepts to learn**
+1. **Notifications belong to the service worker registration**, not the page: `registration.getNotifications()` lists what this origin has in the tray, and `notification.close()` removes one. `notification.data` is where you keep what you'll need later.
+2. **Fail closed, not open, when unsure**: a rule that can't tell (old notification, missing fields) leaves the notification alone. A missed cleanup is a small annoyance; a wrongly cleared medication reminder is a real problem.
+3. **Signed vs plain fields**: the dose token proves to the server what to record; the plain ids next to it are only hints for the device's own housekeeping, so they don't need to be trusted.
+4. **`serviceWorker.ready` never settles without a worker**: `getRegistration()` returns `undefined` instead, which is safer for code that must never hang.
+5. **Why not clear by push**: Chrome on Android requires every push to show a notification ("userVisibleOnly"), so a silent "close this" push isn't reliable.

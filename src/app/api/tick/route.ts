@@ -50,6 +50,8 @@ async function tick() {
       const result = await sendToUser(sb, doc.user_id, {
         title: r.title,
         body: r.body,
+        key: r.key,
+        sentAt: instant, // when the state behind this reminder was read
         tag: r.water ? "water" : (r.tag ?? r.key), // a newer nudge of the same kind replaces the old one
         url: r.url,
         urgent: r.urgent,
@@ -61,7 +63,10 @@ async function tick() {
         },
         dose: r.dose && {
           token: signDoseToken(process.env.CRON_SECRET!, { u: doc.user_id, ids: r.dose.ids, d: r.dose.date }),
+          ids: r.dose.ids,
+          date: r.dose.date,
         },
+        overrun: r.overrun,
       });
       if (result.devices === 0) break; // nobody to tell: don't log, try again later
       await sb.from("reminder_log").insert({ user_id: doc.user_id, key: r.key });

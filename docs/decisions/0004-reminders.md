@@ -28,6 +28,17 @@ Vercel's free plan runs cron jobs only once a day, which is too coarse.
 - Reminders use the last **synced** state: a routine ticked offline may still be nudged.
 - A notification can't yet start a block from the lock screen (notification actions are a later step).
 
+## Clearing resolved notifications
+
+*Added 2026-12-20.* A notification used to stay in the tray until tapped, even after its subject was done in the app (a glass logged, a dose ticked, the block closed). Now:
+
+1. **Each notification carries what's needed to judge it** in its `data`: the reminder key, `sentAt` (when the tick read the state), plain dose ids and date (next to the signed token, which stays the only thing `/api/dose` trusts), and the overrunning block's `startedAt`.
+2. **A pure rule**, `isResolved(data, state)` in `src/data/notifications.ts`: water is resolved by any glass or skip logged after `sentAt`; a dose reminder (timed or focus) once every dose it covers is taken for its date; a block overrun once no block is running or a different one is. **Anything else, or missing fields (e.g. sent before this change), stays open.** Leaving one too many is better than closing one that still matters.
+3. **The app cleans up on its own device**: `useNotificationCleanup` lists the service worker's notifications and closes the resolved ones on start, after each state change (debounced 1 s) and when the page becomes visible again. It never throws and does nothing without a service worker.
+4. **The service worker closes siblings**: after a successful "Taken" it closes the other notifications for the same date whose doses were all just taken (the timed reminder and the focus-dose nudge can both be up); after "Drank"/"Skip" it closes any other water nudge.
+
+**Not done: clearing across devices.** A glass logged on the laptop doesn't clear the phone's notification until Cadence is opened on the phone. Clearing remotely would need a push, and Chrome on Android requires every push to show a notification, so a push that only closes one isn't reliable (it can end up showing a generic "site updated" notice instead). Which reminders are sent, and when, is unchanged.
+
 ## Alternatives considered
 
 - **Vercel cron:** once a day on the free plan.
