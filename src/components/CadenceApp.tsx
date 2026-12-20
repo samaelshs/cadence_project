@@ -21,6 +21,7 @@ import { DownResources, Fillers, Routines, Waiting } from "./Panels";
 import { Planner } from "./Planner";
 import { Reports } from "./Reports";
 import { WeeklyReview } from "./WeeklyReview";
+import { YourData } from "./YourData";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
@@ -303,7 +304,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         </div>
       )}
 
-      <footer className="mt-6 flex justify-between text-xs text-zinc-600">
+      <footer className="mt-6 flex flex-wrap justify-between gap-y-3 text-xs text-zinc-600">
         <span>v0.1 · {state.seedSource} data</span>
         <button
           onClick={() => {
@@ -316,6 +317,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         >
           reset this device
         </button>
+        <YourData timeZone={tz} />
       </footer>
     </main>
   );

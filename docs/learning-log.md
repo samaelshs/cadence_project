@@ -317,3 +317,16 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 3. **Signed vs plain fields**: the dose token proves to the server what to record; the plain ids next to it are only hints for the device's own housekeeping, so they don't need to be trusted.
 4. **`serviceWorker.ready` never settles without a worker**: `getRegistration()` returns `undefined` instead, which is safer for code that must never hang.
 5. **Why not clear by push**: Chrome on Android requires every push to show a notification ("userVisibleOnly"), so a silent "close this" push isn't reliable.
+
+## 2026-12-20 — Daily snapshots, export and restore
+
+**Built**
+- Migration 0006 (`state_snapshots`), a snapshot step in the tick, `POST /api/snapshots/restore`, and **Your data** in the footer: download as JSON, the snapshot list, restore ([ADR 0017](decisions/0017-snapshots.md)); 12 tests.
+
+**Concepts to learn**
+1. **Replication is not a backup**: syncing copies a mistake to every device as faithfully as it copies good data. A backup is a copy from a point in time that later changes don't touch.
+2. **Partial unique indexes**: `unique (user_id, day) where kind = 'daily'` enforces "one daily snapshot a day" without stopping any number of pre-restore ones.
+3. **Least privilege for writes**: users can read their snapshots through RLS, but only the server writes them. A client-side insert policy would let anyone store forged "backups".
+4. **Content hashing with a canonical form**: sorting object keys before hashing (`stableJson`) makes equal data give equal hashes, so an unchanged day isn't stored twice.
+5. **Make a destructive operation undoable**: restore first saves what it is about to replace, so the undo is just another restore.
+6. **Races with in-flight work**: a sync that started before the restore could save old actions on top of it. Pausing sync and waiting for the one in flight removes the race instead of hoping it doesn't happen.
