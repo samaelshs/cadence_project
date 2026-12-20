@@ -30,6 +30,7 @@ import { MedsPanel } from "./MedsPanel";
 import { TrackRail } from "./TrackRail";
 import { BusyButton, CapacityInfo, NextUp, PausedCard, WindowInfo } from "./Schedule";
 import { useClock } from "./useClock";
+import { useNotificationCleanup } from "./useNotificationCleanup";
 
 const fmtHM = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -40,6 +41,8 @@ const VIEWS: View[] = ["now", "plan", "appointments", "reports", "review"];
 export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource }) {
   const state = useCadence(seed, source);
   const clock = useClock(state?.settings.timeZone);
+  // Close notifications about things already done in the app (ADR 0004).
+  useNotificationCleanup(state);
   // From the Sunday notification: ?review=week opens the weekly review.
   const [view, setView] = useState<View>(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("review") === "week"

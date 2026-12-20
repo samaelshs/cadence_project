@@ -28,10 +28,37 @@ self.addEventListener("push", (event) => {
         : dose
           ? [{ action: "taken", title: "Taken" }]
           : [],
-      data: { url: data.url || "/", water, dose },
+      // key, sentAt, dose ids/date and overrun let the app close it once it's dealt with
+      // (isResolved in src/data/notifications.ts).
+      data: { url: data.url || "/", key: data.key, sentAt: data.sentAt, water, dose, overrun: data.overrun },
     }),
   );
 });
+
+/** Close every open notification whose data matches. Never fails the caller. */
+function closeWhere(match) {
+  return self.registration
+    .getNotifications()
+    .then((list) => list.forEach((n) => match(n.data || {}) && n.close()))
+    .catch(() => {});
+}
+
+/**
+ * After "Taken": close other notifications about the same date whose doses
+ * were all just taken (e.g. the timed reminder and the focus-dose nudge).
+ */
+function closeTakenDoses(dose) {
+  if (!dose || !Array.isArray(dose.ids) || !dose.date) return Promise.resolve();
+  const taken = new Set(dose.ids);
+  return closeWhere(
+    (d) =>
+      !!d.dose &&
+      d.dose.date === dose.date &&
+      Array.isArray(d.dose.ids) &&
+      d.dose.ids.length > 0 &&
+      d.dose.ids.every((id) => taken.has(id)),
+  );
+}
 
 function openApp(url) {
   return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
@@ -55,6 +82,7 @@ self.addEventListener("notificationclick", (event) => {
       })
         .then((res) => {
           if (!res.ok) throw new Error(String(res.status));
+          return closeTakenDoses(dose);
         })
         // Offline or failed: open the app so it can be ticked there.
         .catch(() => openApp("/?meds=open")),
@@ -77,6 +105,8 @@ self.addEventListener("notificationclick", (event) => {
       })
         .then((res) => {
           if (!res.ok) throw new Error(String(res.status));
+          // Answered: any other water nudge still up is answered too.
+          return closeWhere((d) => !!d.water);
         })
         // Offline or failed: let the app record it instead.
         .catch(() => openApp(`/?water=${ml}&nudge=${encodeURIComponent(water.key)}`)),

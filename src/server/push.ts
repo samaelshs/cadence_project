@@ -28,6 +28,9 @@ function ensureVapid() {
 
 export interface PushPayload {
   title: string;
+  /** The reminder key and when it was sent: the app closes the notification once it's resolved. */
+  key?: string;
+  sentAt?: string;
   body: string;
   tag?: string;
   url?: string;
@@ -36,8 +39,14 @@ export interface PushPayload {
   silent?: boolean;
   /** Hydration nudge: the service worker adds "drank" / "skip" buttons. */
   water?: { key: string; glassMl: number; token: string };
-  /** Medication reminder: the service worker adds a "Taken" button. */
-  dose?: { token: string };
+  /**
+   * Medication reminder: the service worker adds a "Taken" button. The token
+   * is what /api/dose trusts; ids and date in plain text are only for
+   * closing the notification once those doses are taken.
+   */
+  dose?: { token: string; ids: string[]; date: string };
+  /** Block overrun: the block it's about. */
+  overrun?: { startedAt: string };
 }
 
 /**
