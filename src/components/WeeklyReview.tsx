@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ISODate, ISODateTime } from "@/domain/types";
 import type { AppState } from "@/data/state";
+import type { TallyWeekRow } from "@/data/tallies";
 import { mondayOf, weeklyReview, type WeeklyRow } from "@/data/weekly";
 import { addDays } from "@/engine/time";
 
@@ -187,6 +188,62 @@ export function WeeklyReview(props: {
           </ul>
         )}
       </div>
+
+      {r.tallies.length > 0 && <TalliesWeek rows={r.tallies} weekStart={r.weekStart} />}
     </section>
+  );
+}
+
+/** Tallies this week (ADR 0016): total, count per day, days over the limit, longest streak. */
+function TalliesWeek({ rows, weekStart }: { rows: TallyWeekRow[]; weekStart: ISODate }) {
+  const initials = Array.from({ length: 7 }, (_, i) => day(addDays(weekStart, i), { weekday: "narrow" }));
+  return (
+    <div className={card}>
+      <h3 className={h2}>Tallies</h3>
+      <ul className="mt-2 flex flex-col gap-3">
+        {rows.map((x) => (
+          <li key={x.tally.id} className="flex flex-col gap-1 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="min-w-0 break-words text-zinc-100">
+                {x.tally.name}
+                {x.tally.dailyLimit !== undefined && (
+                  <span className="text-zinc-500"> · limit {x.tally.dailyLimit}/day</span>
+                )}
+              </span>
+              <span className="tabular-nums text-zinc-300">{x.total} this week</span>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-xs tabular-nums">
+              {x.days.map((d, i) => (
+                <div
+                  key={d.date}
+                  className={`rounded py-0.5 ${d.over ? "bg-zinc-800 font-semibold" : ""}`}
+                  style={d.over ? { color: ATTENTION } : undefined}
+                  aria-label={`${day(d.date)}: ${d.count === null ? "not tracked" : `${d.count}${d.over ? ", over the limit" : ""}`}`}
+                >
+                  <div className="text-[10px] text-zinc-500">{initials[i]}</div>
+                  <div className={d.count === null ? "text-zinc-600" : d.over ? "" : "text-zinc-300"}>
+                    {d.count === null ? "–" : d.count}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {x.overDays.length > 0 && (
+              <div className="text-xs" style={{ color: ATTENTION }}>
+                ▲ Over the limit on {x.overDays.map((d) => day(d, { weekday: "short" })).join(", ")}
+              </div>
+            )}
+            {x.longestStreak && (
+              <div className="text-xs" style={x.longestStreak.hit ? { color: ATTENTION } : undefined}>
+                <span className={x.longestStreak.hit ? "" : "text-zinc-400"}>
+                  {x.longestStreak.hit && "▲ "}Longest streak: {x.longestStreak.days}{" "}
+                  {x.longestStreak.days === 1 ? "day" : "days in a row"}
+                  {x.longestStreak.from < weekStart && <> (from {day(x.longestStreak.from)})</>}
+                </span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

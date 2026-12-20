@@ -13,6 +13,7 @@ import {
 } from "@/data/reports";
 import type { AppState } from "@/data/state";
 import { busyReport } from "@/data/schedule";
+import { tallyReport } from "@/data/tallies";
 
 /*
  * Chart colours (validated for the dark surface with the dataviz palette
@@ -73,6 +74,7 @@ export function Reports(props: {
         <TimeReport state={props.state} today={props.today} />
         <WaterReport state={props.state} instant={props.instant} />
       </div>
+      <TalliesReport state={props.state} instant={props.instant} />
       <BusyReport state={props.state} today={props.today} instant={props.instant} />
     </section>
   );
@@ -531,6 +533,49 @@ function WaterReport({ state, instant }: { state: AppState; instant: ISODateTime
         head={["Day", "Water"]}
         rows={r.daily.filter((d) => d.ml !== null).map((d) => [dayLabel(d.date), L(d.ml ?? 0)])}
       />
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- tallies
+
+/** One strip per tally (ADR 0016), the daily limit as the reference line. */
+function TalliesReport({ state, instant }: { state: AppState; instant: ISODateTime }) {
+  const rows = tallyReport(state, instant);
+  if (rows.length === 0) return null;
+  return (
+    <section className={`${card} flex flex-col gap-4`} aria-label="Tallies report">
+      <h3 className={h2}>Tallies · last 14 days</h3>
+      {rows.map((r) => {
+        const limit = r.tally.dailyLimit;
+        const max = Math.max(3, (limit ?? 0) + 1, ...r.daily.map((d) => d.count ?? 0));
+        return (
+          <div key={r.tally.id} className="flex flex-col gap-1">
+            <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+              <span className="min-w-0 break-words text-zinc-100">{r.tally.name}</span>
+              <span className="text-xs text-zinc-400">
+                {r.total} in 14 days
+                {limit !== undefined && <> · {r.overDays} {r.overDays === 1 ? "day" : "days"} over the limit</>}
+              </span>
+            </p>
+            <BarStrip
+              bars={r.daily.map((d) => ({
+                key: d.date,
+                label: initial(d.date),
+                value: d.count,
+                partial: d.partial,
+                tip:
+                  d.count === null
+                    ? `${dayLabel(d.date)}: not tracked`
+                    : `${dayLabel(d.date)}${d.partial ? " (so far)" : ""}: ${d.count}${d.over ? ", over the limit" : ""}`,
+              }))}
+              max={max}
+              reference={limit !== undefined ? { value: limit, label: `limit ${limit}` } : undefined}
+              summary={`${r.tally.name} per day, last 14 days${limit !== undefined ? `, against a limit of ${limit}` : ""}.`}
+            />
+          </div>
+        );
+      })}
     </section>
   );
 }
