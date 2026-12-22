@@ -32,7 +32,7 @@ import {
 import { addBlockPass, clearDayOff, setDayOff, type BlockPass } from "./blocker";
 import { endBusy, scheduleGate, setEventMark, upsertBusy, type BusyBlock, type EventMark } from "./schedule";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
-import { creditFinished } from "@/engine/slack";
+import { projectObligations } from "@/engine/progress";
 
 /**
  * The whole app state: one document, stored on the device and synced to
@@ -243,7 +243,7 @@ export function toDispatchInput(
   return {
     ...now,
     tracks: state.tracks,
-    obligations: creditFinished(state.obligations, state.steps),
+    obligations: projectObligations(state.obligations, state.steps, state.sessions),
     steps: state.steps,
     resources: state.resources,
     snoozes: state.snoozes,

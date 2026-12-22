@@ -1,5 +1,6 @@
 import { dispatch as rank } from "@/engine/dispatch";
-import { computeSlack, creditFinished } from "@/engine/slack";
+import { hoursLeft, projectObligations } from "@/engine/progress";
+import { computeSlack } from "@/engine/slack";
 import { addDays, currentWindow, daysBetween, isSleep, parseClock, toLocal, weekday } from "@/engine/time";
 
 const clockOf = (iso: string, tz: string) =>
@@ -275,7 +276,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
 
   // 5. Daily: hard/official deadlines tomorrow or today, chase-by dates, over capacity.
   if (minutes >= parseClock(DAILY_DIGEST_AT)) {
-    const obligations = creditFinished(state.obligations, state.steps);
+    const obligations = projectObligations(state.obligations, state.steps, state.sessions);
     for (const o of obligations) {
       if (o.status !== "active") continue;
       const hard = o.deadlines.filter((d) => d.kind === "hard" || d.kind === "official");
@@ -285,7 +286,7 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
           add({
             key: `due${days}:${o.id}:${d.date}`,
             title: `${o.title}: ${d.kind} deadline ${days === 0 ? "today" : "tomorrow"}`,
-            body: `${Math.max(0, o.estimateHours - o.doneHours).toFixed(1)} h estimated left.${d.label ? ` (${d.label})` : ""}`,
+            body: `${hoursLeft(o).toFixed(1)} h estimated left.${d.label ? ` (${d.label})` : ""}`,
             urgent: days === 0,
           });
         }

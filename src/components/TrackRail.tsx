@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { CapacityConfig, ISODate, Obligation, Track } from "@/domain/types";
+import type { CapacityConfig, ISODate, Track } from "@/domain/types";
 import type { AppState } from "@/data/state";
 import { TrackDetail } from "./TrackDetail";
 import { paceLevel, type PaceLevel } from "@/engine/pacing";
+import { weightedCompletion, type ProjectedObligation } from "@/engine/progress";
 import type { SlackInfo } from "@/engine/slack";
 import { daysBetween } from "@/engine/time";
 
@@ -43,7 +44,7 @@ const RANK: Record<PaceLevel, number> = { done: 0, ok: 1, slipping: 2, behind: 3
  */
 export function TrackRail(props: {
   tracks: Track[];
-  obligations: Obligation[];
+  obligations: ProjectedObligation[];
   slack: Map<string, SlackInfo>;
   capacity: CapacityConfig;
   lastTouched: Record<string, ISODate>;
@@ -57,9 +58,7 @@ export function TrackRail(props: {
     .map((track) => {
       const obs = props.obligations.filter((o) => o.trackId === track.id);
       const active = obs.filter((o) => o.status === "active");
-      const est = obs.reduce((s, o) => s + o.estimateHours, 0);
-      const done = obs.reduce((s, o) => s + Math.min(o.doneHours, o.estimateHours), 0);
-      const pct = est > 0 ? Math.round((done / est) * 100) : 0;
+      const pct = Math.round(weightedCompletion(obs) * 100);
 
       const levels = active.map((o) => paceLevel(o, props.capacity, props.today).level);
       const worst = levels.reduce<PaceLevel>((w, l) => (RANK[l] > RANK[w] ? l : w), "done");

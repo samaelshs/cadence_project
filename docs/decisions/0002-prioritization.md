@@ -1,6 +1,6 @@
 # ADR 0002 — Deterministic, explainable prioritization
 
-**Date:** 2026-12-13 · **Status:** accepted
+**Date:** 2026-12-13 · **Status:** accepted; partly superseded by [ADR 0020](0020-progress-by-parts.md) (how remaining work is measured)
 
 ## Context
 

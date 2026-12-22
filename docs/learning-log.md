@@ -372,3 +372,19 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 2. **Allow-list over block-list**: the text is built from named progress fields, so a new private field in the state can't leak into it by accident.
 3. **Escaping depends on where text goes**: a title is harmless on screen (React escapes HTML) but `*` or `<` changes a Markdown document. Escape for the destination, at the moment of writing.
 4. **The clipboard can fail**: `navigator.clipboard` exists only on secure pages (https or localhost) and may be refused. A copy button needs a way out for that.
+
+## 2026-12-22 — Progress counts finished parts
+
+**Built**
+- For work with 2 or more steps, the percentage is finished parts / all parts, and hours became a projection for time left, pace and spare hours (`src/engine/progress.ts`, [ADR 0020](decisions/0020-progress-by-parts.md)); optional projected time per step in the planner; 29 tests.
+
+**Fixed**
+- Quick capture's context showed stored hours, without credit for finished work.
+
+**Concepts to learn**
+1. **Measure outcomes and effort separately**: "how much is finished" and "how much time is left" need different numbers. One number for both ends up wrong for one of them.
+2. **Don't compare different units**: 40% of the parts and 40% of the time look alike, but only match when all parts are the same size.
+3. **Adapt the input, not the algorithm**: slack, pace and ranking read `estimateHours` and `doneHours`. Giving them projected values changed the rule everywhere without touching those functions.
+4. **Derived values are never saved**: the projected obligation looks like a stored one, so saving it by mistake would overwrite real data. Edits always start from the stored one.
+5. **Optional fields as migrations**: with a missing field that has a good default, old snapshots, seeds and queued actions keep working and nothing has to be rewritten.
+6. **Removing a function finds its callers**: deleting `creditFinished` made the type checker list the places to update. It can't find code that never called it, like quick capture, so search for the fields too.

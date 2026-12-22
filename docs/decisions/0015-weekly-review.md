@@ -1,6 +1,6 @@
 # ADR 0015 — Weekly review
 
-**Date:** 2026-12-18 · **Status:** accepted
+**Date:** 2026-12-18 · **Status:** accepted; partly superseded by [ADR 0020](0020-progress-by-parts.md) (point 3, steps without a date)
 
 ## Context
 

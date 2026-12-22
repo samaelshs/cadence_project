@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ISODate } from "@/domain/types";
 import type { AppState } from "@/data/state";
-import { trackBreakdown, type TrackPart } from "@/data/reports";
+import { leftText, partsText, trackBreakdown, type TrackPart } from "@/data/reports";
 import { STATUS } from "./Reports";
 
 const hours = (h: number) => `${Math.round(h * 10) / 10} h`;
@@ -30,15 +30,16 @@ export function TrackDetail(props: {
         <h3 className="text-sm font-semibold">
           {track.name}{" "}
           <span className="font-normal text-zinc-400">
-            {b.fraction >= 1 ? "✓ complete" : `${Math.round(b.fraction * 100)}%`} · {hours(b.doneHours)} of{" "}
-            {hours(b.estimateHours)}
-          </span>
+            {b.fraction >= 1 ? "✓ complete" : `${Math.round(b.fraction * 100)}%`}
+            {b.leftHours > 0 && ` · ${leftText(b.leftHours)}`}
+          </span>{" "}
+          <span className="text-xs font-normal text-zinc-500">{hours(b.loggedHours)} logged</span>
         </h3>
         <button onClick={props.onClose} className="text-xs text-zinc-400 underline hover:text-zinc-200">
           close
         </button>
       </div>
-      <p className="mb-3 text-[11px] text-zinc-500">The total weighs each part by its estimated hours.</p>
+      <p className="mb-3 text-[11px] text-zinc-500">The total weighs each item by its projected hours.</p>
       <ul className="flex flex-col gap-3">
         {b.parts.map((p) => (
           <Part key={p.id} p={p} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />
@@ -84,7 +85,7 @@ function Part({ p, open, onToggle }: { p: TrackPart; open: boolean; onToggle: ()
         </div>
         <div className="relative mt-1 h-1.5 rounded bg-zinc-800">
           <div className="h-full rounded bg-[#338ced]" style={{ width: `${pct}%` }} />
-          {p.status !== "done" && p.status !== "paused" && p.expectedFraction > 0 && (
+          {p.status !== "done" && p.status !== "paused" && !!p.expectedFraction && (
             <div
               className="absolute -top-0.5 h-2.5 w-0.5 bg-zinc-200"
               style={{ left: `${Math.round(p.expectedFraction * 100)}%` }}
@@ -94,10 +95,18 @@ function Part({ p, open, onToggle }: { p: TrackPart; open: boolean; onToggle: ()
         </div>
         <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-zinc-500">
           <span>{due}</span>
-          <span>
-            {hours(Math.min(p.doneHours, p.estimateHours))} of {hours(p.estimateHours)}
-          </span>
-          {p.steps.length > 0 && (
+          {p.parts ? (
+            <>
+              <span className="text-zinc-300">{partsText(p.parts)}</span>
+              {p.leftHours > 0 && <span className="text-zinc-300">{leftText(p.leftHours)}</span>}
+              <span>{hours(p.loggedHours)} logged</span>
+            </>
+          ) : (
+            <span>
+              {hours(Math.min(p.doneHours, p.estimateHours))} of {hours(p.estimateHours)}
+            </span>
+          )}
+          {!p.parts && p.steps.length > 0 && (
             <span>
               {doneSteps}/{p.steps.length} steps
             </span>

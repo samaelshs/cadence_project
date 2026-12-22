@@ -1,7 +1,8 @@
 import type { DeadlineKind, ISODate, ISODateTime } from "@/domain/types";
 import { computePace, paceLevel } from "@/engine/pacing";
 import { allRoutines, appliesOn, checklistFor } from "./checklist";
-import { computeSlack, creditFinished, drivingDeadline } from "@/engine/slack";
+import { hoursLeft, projectObligations, weightedCompletion } from "@/engine/progress";
+import { computeSlack, drivingDeadline } from "@/engine/slack";
 import { addDays, daysBetween, toLocal } from "@/engine/time";
 import { effectiveCapacity } from "./calendar";
 import { hydrationOf, waterDay } from "./hydration";
@@ -224,11 +225,22 @@ export interface ProgressRow {
   title: string;
   track: string;
   semester?: string;
+  /** Finished and total parts; only for work with 2 or more steps. */
+  parts?: { done: number; total: number };
+  /** Share finished, 0..1: by parts if it has them, else by hours. */
+  fraction: number;
+  /** In hours; projected from the steps if it has parts (engine/progress.ts). */
   doneHours: number;
   estimateHours: number;
-  fraction: number;
-  /** Where the pace line says it should be by now, 0..1. */
-  expectedFraction: number;
+  /** Projected hours still to do; 0 once it's done or dropped. */
+  leftHours: number;
+  /** Hours actually logged. */
+  loggedHours: number;
+  /**
+   * Where the pace line says `fraction` should be by now, 0..1. Not for work
+   * with parts: the pace line is about time, so the two can't be compared.
+   */
+  expectedFraction?: number;
   behindHours: number;
   deadline?: { kind: DeadlineKind; date: ISODate; label?: string; daysLeft: number };
   slackHours?: number;
@@ -241,7 +253,7 @@ export function semesters(state: AppState): string[] {
 
 export function academicReport(state: AppState, today: ISODate, f: AcademicFilter): ProgressRow[] {
   const capacity = effectiveCapacity(state);
-  const obligations = creditFinished(state.obligations, state.steps);
+  const obligations = projectObligations(state.obligations, state.steps, state.sessions);
   const slack = computeSlack(obligations, capacity, today);
   const tracks = new Map(state.tracks.map((t) => [t.id, t]));
 
@@ -256,7 +268,7 @@ export function academicReport(state: AppState, today: ISODate, f: AcademicFilte
       const d = drivingDeadline(o);
       const pace = computePace(o, capacity, today);
       const s = slack.get(o.id);
-      const fraction = o.estimateHours > 0 ? Math.min(1, o.doneHours / o.estimateHours) : 0;
+      const fraction = o.completion;
       const behind = Math.max(0, pace?.behindHours ?? 0);
       const level = paceLevel(o, capacity, today).level;
       const status: ProgressStatus =
@@ -276,11 +288,17 @@ export function academicReport(state: AppState, today: ISODate, f: AcademicFilte
         title: o.title,
         track: t?.name ?? o.trackId,
         semester: t?.semester,
+        parts: o.parts,
+        fraction,
         doneHours: o.doneHours,
         estimateHours: o.estimateHours,
-        fraction,
-        expectedFraction:
-          pace && o.estimateHours > 0 ? Math.min(1, pace.expectedDoneHours / o.estimateHours) : 0,
+        leftHours: hoursLeft(o),
+        loggedHours: o.loggedHours,
+        expectedFraction: o.parts
+          ? undefined
+          : pace && o.estimateHours > 0
+            ? Math.min(1, pace.expectedDoneHours / o.estimateHours)
+            : 0,
         behindHours: status === "done" ? 0 : Math.round(behind * 10) / 10,
         deadline: d && { ...d, daysLeft: daysBetween(today, d.date) },
         slackHours: s ? Math.round(s.slackHours * 10) / 10 : undefined,
@@ -290,6 +308,13 @@ export function academicReport(state: AppState, today: ISODate, f: AcademicFilte
     .filter((r) => f.withinDays === null || (r.deadline && r.deadline.daysLeft <= f.withinDays))
     .sort((a, b) => (a.deadline?.date ?? "9999").localeCompare(b.deadline?.date ?? "9999"));
 }
+
+/** "4/10 parts · 40%" */
+export const partsText = (p: { done: number; total: number }) =>
+  `${p.done}/${p.total} parts · ${Math.round((p.done / p.total) * 100)}%`;
+/** "~8.4 h left"; something left never reads as 0. */
+export const leftText = (hours: number) =>
+  `~${hours > 0 ? Math.max(0.1, Math.round(hours * 10) / 10) : 0} h left`;
 
 export interface TrackPart extends ProgressRow {
   steps: {
@@ -303,8 +328,8 @@ export interface TrackPart extends ProgressRow {
 
 /**
  * One track broken into its parts (obligations), each with the same status
- * the Reports view uses, and its steps. The tile's total is these parts
- * weighted by estimated hours.
+ * the Reports view uses, and its steps. The tile's total is each one's
+ * completion, weighted by its projected hours.
  */
 export function trackBreakdown(state: AppState, today: ISODate, trackId: string) {
   const ids = new Set(state.obligations.filter((o) => o.trackId === trackId).map((o) => o.id));
@@ -327,7 +352,12 @@ export function trackBreakdown(state: AppState, today: ISODate, trackId: string)
           blocked: s.status !== "done" && s.blockedBy.some((b) => !done.has(b)),
         })),
     }));
-  const est = parts.reduce((s, p) => s + p.estimateHours, 0);
-  const got = parts.reduce((s, p) => s + Math.min(p.doneHours, p.estimateHours), 0);
-  return { parts, fraction: est > 0 ? got / est : 0, doneHours: got, estimateHours: est };
+  return {
+    parts,
+    fraction: weightedCompletion(
+      projectObligations(state.obligations, state.steps, state.sessions).filter((o) => ids.has(o.id)),
+    ),
+    leftHours: parts.reduce((s, p) => s + p.leftHours, 0),
+    loggedHours: parts.reduce((s, p) => s + p.loggedHours, 0),
+  };
 }

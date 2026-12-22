@@ -34,6 +34,8 @@ export function validateStep(state: AppState, s: Step): string[] {
   if (!s.firstAction.trim()) errors.push("First action is required: it's what makes starting easy");
   if (!state.obligations.some((o) => o.id === s.obligationId)) errors.push("Pick an obligation");
   if (!(s.minutes >= 5)) errors.push("At least 5 minutes");
+  if (s.projectedMinutes !== undefined && !(Number.isFinite(s.projectedMinutes) && s.projectedMinutes > 0))
+    errors.push("Projected time must be more than 0 minutes");
   if (s.waitMinutes !== undefined && !(s.waitMinutes >= 0 && s.waitMinutes < s.minutes))
     errors.push("Waiting time must be shorter than the step");
   if (s.blockedBy.includes(s.id)) errors.push("A step can't wait for itself");

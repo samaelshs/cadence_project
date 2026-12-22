@@ -1,6 +1,13 @@
 import type { ISODate, Track } from "@/domain/types";
 import { addDays, toLocal } from "@/engine/time";
-import { academicReport, type AcademicFilter, type ProgressRow, type ProgressStatus } from "./reports";
+import {
+  academicReport,
+  leftText,
+  partsText,
+  type AcademicFilter,
+  type ProgressRow,
+  type ProgressStatus,
+} from "./reports";
 import type { AppState } from "./state";
 
 /**
@@ -64,18 +71,27 @@ export function progressMarkdown(state: AppState, today: ISODate, filter: Academ
     const closed = r.status === "done";
     const dropped = obligations.get(r.id)?.status === "dropped";
     const progress = [
-      r.estimateHours > 0 && `${percent(r.fraction)} done`,
-      !closed && r.deadline && r.estimateHours > 0 && `${percent(r.expectedFraction)} expected by now`,
+      r.parts ? partsText(r.parts) : r.estimateHours > 0 && `${percent(r.fraction)} done`,
+      !closed &&
+        r.deadline &&
+        r.estimateHours > 0 &&
+        r.expectedFraction !== undefined &&
+        `${percent(r.expectedFraction)} expected by now`,
       dropped ? "Dropped" : STATUS_WORDS[r.status],
       !closed && r.behindHours > 0 && `${r.behindHours} h behind pace`,
+    ];
+
+    const timeLine = [
+      r.leftHours > 0 && leftText(r.leftHours),
+      r.parts && r.loggedHours > 0 && `${Math.round(r.loggedHours * 10) / 10} h logged`,
     ];
 
     const steps = state.steps.filter((s) => s.obligationId === r.id);
     const ready = steps.filter((s) => s.status !== "done" && s.blockedBy.every((b) => doneSteps.has(b)));
     const next = closed ? undefined : (ready.find((s) => s.status === "doing") ?? ready[0]);
     const stepLine = steps.length > 0 && [
-      `Steps: ${steps.filter((s) => s.status === "done").length}/${steps.length} done`,
-      next && `next: ${plain(next.title)}`,
+      !r.parts && `Steps: ${steps.filter((s) => s.status === "done").length}/${steps.length} done`,
+      next && `${r.parts ? "Next" : "next"}: ${plain(next.title)}`,
     ];
 
     const d = r.deadline;
@@ -95,7 +111,12 @@ export function progressMarkdown(state: AppState, today: ISODate, filter: Academ
     const line = (parts: unknown[] | false | undefined) => (parts ? parts.filter(Boolean).join(", ") : "");
     return [
       `- **${plain(r.title)}**: ${line(progress)}`,
-      ...[line(stepLine), line(deadline), week ? `Logged in the last 7 days: ${time(week)}` : ""]
+      ...[
+        line(timeLine),
+        line(stepLine),
+        line(deadline),
+        week ? `Logged in the last 7 days: ${time(week)}` : "",
+      ]
         .filter(Boolean)
         .map((x) => `  - ${x}`),
     ];
@@ -113,7 +134,7 @@ export function progressMarkdown(state: AppState, today: ISODate, filter: Academ
   return [
     `# Progress on ${today}`,
     filterLine(filter),
-    "- Deadlines are marked by kind (personal, soft, hard, official). Percentages are based on estimated hours. Spare hours are what's left before a deadline after all work due by then.",
+    "- Deadlines are marked by kind (personal, soft, hard, official). For work split into parts, the percentage counts finished parts only, however many hours were logged; otherwise it is hours done against the estimate. Hours left, behind pace and spare are time projections. Spare hours are what's left before a deadline after all work due by then.",
     ...[...groups]
       .sort(([a], [b]) => a.position - b.position)
       .flatMap(([track, rows]) => [`## ${plain(track.name)}`, ...rows.flatMap(item)]),

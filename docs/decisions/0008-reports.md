@@ -1,6 +1,6 @@
 # ADR 0008 — Reports: computed from the log, honest about missing data
 
-**Date:** 2026-12-13 · **Status:** accepted
+**Date:** 2026-12-13 · **Status:** accepted; partly superseded by [ADR 0020](0020-progress-by-parts.md) (what progress is measured by, point 4)
 
 ## Context
 

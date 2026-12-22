@@ -221,8 +221,10 @@ describe("track breakdown", () => {
     const s: AppState = { ...base, obligations: [...base.obligations, extra] };
     const b = trackBreakdown(s, "2026-12-14", "algo");
     expect(b.parts.map((p) => p.id).sort()).toEqual(["algo-exam", "algo-guide"]);
-    // (2 + 4) of (12 + 4) hours
-    expect(b.fraction).toBeCloseTo(6 / 16);
+    // The guide has 0 of 2 parts done (12 h projected), the exam prep is complete (4 h).
+    expect(b.fraction).toBeCloseTo(4 / 16);
+    expect(b.leftHours).toBeCloseTo(12);
+    expect(b.loggedHours).toBe(6);
     expect(b.parts.find((p) => p.id === "algo-exam")!.status).toBe("done");
     const guide = b.parts.find((p) => p.id === "algo-guide")!;
     expect(guide.steps.length).toBe(s.steps.filter((x) => x.obligationId === "algo-guide").length);
