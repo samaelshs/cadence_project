@@ -89,13 +89,22 @@ export function projectObligations(
   });
 }
 
-/** Several obligations as one share: each one's completion, weighted by its projected total. */
+/**
+ * Several obligations as one share: each one's completion, weighted by its
+ * projected total. Dropped ones are left out; one marked done is complete,
+ * whatever its steps say.
+ */
 export function weightedCompletion(obligations: ProjectedObligation[]): number {
-  const total = obligations.reduce((sum, o) => sum + o.estimateHours, 0);
-  return total > 0
-    ? obligations.reduce((sum, o) => sum + o.completion * o.estimateHours, 0) / total
-    : 0;
+  const kept = obligations.filter((o) => o.status !== "dropped");
+  const total = kept.reduce((sum, o) => sum + o.estimateHours, 0);
+  const share = (o: ProjectedObligation) => (o.status === "done" ? 1 : o.completion);
+  return total > 0 ? kept.reduce((sum, o) => sum + share(o) * o.estimateHours, 0) / total : 0;
 }
+
+/** Nothing left in a track: every obligation is finished, marked done or dropped. */
+export const trackComplete = (obligations: ProjectedObligation[]): boolean =>
+  obligations.length > 0 &&
+  obligations.every((o) => o.status === "done" || o.status === "dropped" || o.completion >= 1);
 
 /** Projected hours still to do; none once it's done or dropped. */
 export const hoursLeft = (o: ProjectedObligation): number =>

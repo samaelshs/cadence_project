@@ -27,7 +27,7 @@ WaitingOn   FillerTask   EnergyWindow   CapacityConfig   Session   Snooze
 
 ## Derived values (computed, never stored)
 
-- **Completion** (`engine/progress.ts`): finished steps / all steps for obligations with 2 or more steps; else hours done / estimate. A track's is the average weighted by projected hours.
+- **Completion** (`engine/progress.ts`): finished steps / all steps for obligations with 2 or more steps; else hours done / estimate. A track's is the average weighted by projected hours, without dropped obligations and with those marked done as complete.
 - **Time left** (`engine/progress.ts`): the unfinished steps' projected time minus the time logged on each, counting at most 80% of a step. Slack, pace and sibling lag use this ([ADR 0020](decisions/0020-progress-by-parts.md)).
 - **Slack** (`engine/slack.ts`): spare hours before a deadline after everything due by then, capped by the spare hours at every later deadline.
 - **Start-by date**: the last day that can pass with nothing done before the plan becomes infeasible.

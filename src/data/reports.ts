@@ -1,7 +1,7 @@
 import type { DeadlineKind, ISODate, ISODateTime } from "@/domain/types";
 import { computePace, paceLevel } from "@/engine/pacing";
 import { allRoutines, appliesOn, checklistFor } from "./checklist";
-import { hoursLeft, projectObligations, weightedCompletion } from "@/engine/progress";
+import { hoursLeft, projectObligations, trackComplete, weightedCompletion } from "@/engine/progress";
 import { computeSlack, drivingDeadline } from "@/engine/slack";
 import { addDays, daysBetween, toLocal } from "@/engine/time";
 import { effectiveCapacity } from "./calendar";
@@ -328,11 +328,14 @@ export interface TrackPart extends ProgressRow {
 
 /**
  * One track broken into its parts (obligations), each with the same status
- * the Reports view uses, and its steps. The tile's total is each one's
- * completion, weighted by its projected hours.
+ * the Reports view uses, and its steps. `fraction` and `complete` are the
+ * tile's too (data/track-tiles.ts).
  */
 export function trackBreakdown(state: AppState, today: ISODate, trackId: string) {
-  const ids = new Set(state.obligations.filter((o) => o.trackId === trackId).map((o) => o.id));
+  const own = projectObligations(state.obligations, state.steps, state.sessions).filter(
+    (o) => o.trackId === trackId,
+  );
+  const ids = new Set(own.map((o) => o.id));
   const done = new Set(state.steps.filter((s) => s.status === "done").map((s) => s.id));
   const parts: TrackPart[] = academicReport(state, today, {
     semester: "all",
@@ -354,9 +357,8 @@ export function trackBreakdown(state: AppState, today: ISODate, trackId: string)
     }));
   return {
     parts,
-    fraction: weightedCompletion(
-      projectObligations(state.obligations, state.steps, state.sessions).filter((o) => ids.has(o.id)),
-    ),
+    fraction: weightedCompletion(own),
+    complete: trackComplete(own),
     leftHours: parts.reduce((s, p) => s + p.leftHours, 0),
     loggedHours: parts.reduce((s, p) => s + p.loggedHours, 0),
   };

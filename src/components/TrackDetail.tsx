@@ -30,7 +30,7 @@ export function TrackDetail(props: {
         <h3 className="text-sm font-semibold">
           {track.name}{" "}
           <span className="font-normal text-zinc-400">
-            {b.fraction >= 1 ? "✓ complete" : `${Math.round(b.fraction * 100)}%`}
+            {b.complete ? "✓ complete" : `${Math.round(b.fraction * 100)}%`}
             {b.leftHours > 0 && ` · ${leftText(b.leftHours)}`}
           </span>{" "}
           <span className="text-xs font-normal text-zinc-500">{hours(b.loggedHours)} logged</span>
@@ -39,7 +39,9 @@ export function TrackDetail(props: {
           close
         </button>
       </div>
-      <p className="mb-3 text-[11px] text-zinc-500">The total weighs each item by its projected hours.</p>
+      <p className="mb-3 text-[11px] text-zinc-500">
+        Bigger items count for more. Within an item, only finished parts count.
+      </p>
       <ul className="flex flex-col gap-3">
         {b.parts.map((p) => (
           <Part key={p.id} p={p} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />
@@ -103,7 +105,10 @@ function Part({ p, open, onToggle }: { p: TrackPart; open: boolean; onToggle: ()
             </>
           ) : (
             <span>
-              {hours(Math.min(p.doneHours, p.estimateHours))} of {hours(p.estimateHours)}
+              {/* Finished work counts as its whole estimate, which isn't time logged. */}
+              {p.status === "done"
+                ? `${hours(p.loggedHours)} logged`
+                : `${hours(Math.min(p.doneHours, p.estimateHours))} of ${hours(p.estimateHours)}`}
             </span>
           )}
           {!p.parts && p.steps.length > 0 && (
