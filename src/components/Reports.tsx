@@ -11,6 +11,7 @@ import {
   type AcademicFilter,
   type ProgressStatus,
 } from "@/data/reports";
+import { progressMarkdown, STATUS_WORDS } from "@/data/progress-summary";
 import type { AppState } from "@/data/state";
 import { busyReport } from "@/data/schedule";
 import { tallyReport } from "@/data/tallies";
@@ -23,12 +24,12 @@ import { tallyReport } from "@/data/tallies";
 const SERIES = "#338ced";
 const BASELINE = "#474747";
 export const STATUS: Record<ProgressStatus, { color: string; icon: string; label: string }> = {
-  "on-track": { color: "#0aac23", icon: "✓", label: "On track" },
-  slipping: { color: "#e8c547", icon: "△", label: "Slipping" },
-  behind: { color: "#f0802a", icon: "▲", label: "Behind" },
-  "at-risk": { color: "#dc3c3d", icon: "⚠", label: "At risk" },
-  paused: { color: "#9c9c9c", icon: "⏸", label: "Paused" },
-  done: { color: "#9c9c9c", icon: "✓", label: "Done" },
+  "on-track": { color: "#0aac23", icon: "✓", label: STATUS_WORDS["on-track"] },
+  slipping: { color: "#e8c547", icon: "△", label: STATUS_WORDS.slipping },
+  behind: { color: "#f0802a", icon: "▲", label: STATUS_WORDS.behind },
+  "at-risk": { color: "#dc3c3d", icon: "⚠", label: STATUS_WORDS["at-risk"] },
+  paused: { color: "#9c9c9c", icon: "⏸", label: STATUS_WORDS.paused },
+  done: { color: "#9c9c9c", icon: "✓", label: STATUS_WORDS.done },
 };
 
 /** Label column of the routine grid; the bar chart above leaves the same space so days line up. */
@@ -341,7 +342,7 @@ function ProgressReport({ state, today }: { state: AppState; today: ISODate }) {
 
   return (
     <section className={`${card} flex flex-col gap-3`} aria-label="Progress report">
-      <h3 className={h2}>Progress</h3>
+      <CopySummary text={progressMarkdown(state, today, f)} />
       <div className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">
         <label className="flex items-center gap-2">
           Semester
@@ -439,6 +440,63 @@ function ProgressReport({ state, today }: { state: AppState; today: ISODate }) {
         work spread evenly over your capacity up to the deadline
       </p>
     </section>
+  );
+}
+
+/** For a box that appears: select its text once. */
+const selectAll = (el: HTMLTextAreaElement | null) => {
+  el?.focus();
+  el?.select();
+};
+
+/** The Progress heading with "Copy summary" beside it; a box to copy from by hand if the clipboard is blocked. */
+function CopySummary({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const [byHand, setByHand] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setByHand(false);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setByHand(true);
+    }
+  };
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className={h2}>Progress</h3>
+        <button
+          type="button"
+          onClick={copy}
+          disabled={!text}
+          title="Copies what's shown below as text. Health tracks are left out."
+          aria-live="polite"
+          className="-my-2 py-2 text-xs text-zinc-400 underline hover:text-zinc-200 disabled:no-underline disabled:opacity-50"
+        >
+          {copied ? "Copied" : "Copy summary"}
+        </button>
+      </div>
+      {byHand && text && (
+        <div className="flex flex-col gap-1 text-xs text-zinc-400">
+          <div className="flex justify-between gap-3">
+            <span>Couldn&apos;t copy. Select the text and copy it:</span>
+            <button type="button" onClick={() => setByHand(false)} className="underline hover:text-zinc-200">
+              close
+            </button>
+          </div>
+          <textarea
+            readOnly
+            ref={selectAll}
+            rows={8}
+            value={text}
+            aria-label="Progress summary"
+            className="w-full rounded border border-zinc-700 bg-zinc-950 p-2 text-zinc-100"
+          />
+        </div>
+      )}
+    </>
   );
 }
 
