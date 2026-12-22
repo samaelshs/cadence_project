@@ -159,3 +159,15 @@ select enabled, last_plan, last_sent_at, last_error from public.phone_blocker;
 ```
 
 If the address leaks, get a new one in MacroDroid and save it under **change**.
+
+## 12. Bathroom routine: QR code or NFC tag
+
+Opens the bathroom steps at the top of Cadence. Background: [ADR 0019](decisions/0019-bathroom-routine.md).
+
+1. Make a **static** QR code for `https://<your-app>.vercel.app/?routine=bathroom` (not a "dynamic" one, which goes through someone else's server and can expire). In Chrome on a computer: open the address → **⋮ → Cast, save and share → Create QR code**. The address contains nothing private.
+2. Print it at about 4 cm or larger, protect it from water, and put it where you stand first.
+3. Scan it with the phone's camera, signed in to Cadence. The first time, tap **Set up**.
+
+**NFC tag instead**: write the same address to a tag as a URL (e.g. with the app NFC Tools). Android reads tags only with the screen on and unlocked.
+
+If it opens in a Chrome tab and you'd rather have the installed app: Android settings → Apps → Cadence → **Open by default** → allow supported links. Menu names differ between phones.

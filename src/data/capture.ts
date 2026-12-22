@@ -384,6 +384,7 @@ export function toProposals(
                 order: Math.max(0, ...s.routines.map((r) => r.order), ...(s.myRoutines ?? []).map((r) => r.order)) + 1,
                 ...(time ? { time } : {}),
                 ...(date ? { date } : {}),
+                addedOn: today,
               },
             },
           ];

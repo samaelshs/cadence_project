@@ -20,7 +20,7 @@ WaitingOn   FillerTask   EnergyWindow   CapacityConfig   Session   Snooze
 | **FillerTask** | A no-deadline micro chore, 0/50/100 %. Never ranked. | Small chores either nagging or forgotten |
 | **EnergyWindow** | A time-of-day window with allowed and preferred loads. | Heavy work attempted at the wrong time |
 | **CapacityConfig** | Productive hours per weekday, plus per-date overrides (holidays, appointments). | Plans that ignore real availability |
-| **Routine** | A daily checklist item with an optional clock time and chain order (e.g. the morning medication chain). | Non-automatic habits that need an explicit trigger |
+| **Routine** | A daily checklist item with an optional clock time and chain order (e.g. the morning medication chain). It can be optional (never missed), belong to a group with its own view, and knows the day it was added. | Non-automatic habits that need an explicit trigger |
 | **Settings / Seed** | Time zone, energy windows, capacity; a Seed bundles everything needed to start. | — |
 | **Session** | A logged work block with its breadcrumb. | Re-entry friction; feeds reports |
 | **Snooze / CantNowReason** | "Not now" answers and why. | Suggestions that ignore why something isn't doable |

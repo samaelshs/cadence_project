@@ -344,3 +344,20 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **"Accepted" is not "delivered"**: a 200 from a relay only says the relay has it. The UI should claim no more than that.
 6. **Wall-clock vs elapsed time**: "12:00" is not always 12 hours after midnight. On the day the clocks change, add durations to instants and convert clock times on their own date.
 7. **Dependency injection for tests**: the pass logic gets its store, remote, clock and webhook as arguments, so tests can make each one fail.
+
+## 2026-12-22 — Bathroom routine
+
+**Built**
+- `/?routine=bathroom`, for a QR code on the wall: big one-tap steps, an editor, and a one-line preview of the first task (`src/data/bathroom.ts`, `src/components/Bathroom.tsx`, [ADR 0019](decisions/0019-bathroom-routine.md)); 17 tests.
+- Optional checklist items: they count when done and are never missed.
+
+**Fixed**
+- New checklist items counted as missed on days before they existed; they now carry `addedOn`.
+
+**Concepts to learn**
+1. **Reuse the model, add a view**: the steps are ordinary checklist items with a label. A new screen rarely needs a new kind of data.
+2. **Missing is not zero**: a day before an item existed, or an optional step not done, isn't a failure. Leave it out of the denominator instead of counting it as 0.
+3. **Idempotent isn't always enough**: fixed ids prevent duplicates, but replaying "create" could still overwrite later edits. "Create only if there's nothing yet" protects those too.
+4. **Immutable fields are the reducer's job**: every screen could send a new `addedOn` by mistake; one rule in the reducer protects it everywhere.
+5. **Pure functions can look ahead**: because the dispatcher takes the time as an argument, asking "what would you say at 12:40?" is just another call, with no side effects.
+6. **Implementation intentions**: tying an action to a place ("when I stand at the sink, I scan") works better than a reminder at a fixed time.

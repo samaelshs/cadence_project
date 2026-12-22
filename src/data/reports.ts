@@ -37,6 +37,7 @@ export interface RoutineDay {
   /** null: before tracking started or nothing expected. */
   pct: number | null;
   done: number;
+  /** Required items, plus optional ones that were done. */
   expected: number;
   /** Today: still in progress. */
   partial: boolean;
@@ -45,8 +46,8 @@ export interface RoutineDay {
 export interface RoutineRow {
   id: string;
   title: string;
-  /** Per day: done, missed, or not expected / not tracked yet. */
-  cells: { date: ISODate; state: "done" | "missed" | "open" | "none" }[];
+  /** Per day: done, missed, optional and not done (neutral), or not expected / not tracked yet. */
+  cells: { date: ISODate; state: "done" | "missed" | "open" | "skipped" | "none" }[];
   last7: { done: number; expected: number };
   /** Expected days in a row, up to yesterday, without it. */
   missStreak: number;
@@ -59,10 +60,14 @@ export function routineReport(state: AppState, today: ISODate, days = 14) {
   const start = trackingStart(state, today);
   const dates = range(addDays(today, -(days - 1)), today);
   const tracked = (d: ISODate) => d >= start;
+  const ticked = (id: string, d: ISODate) => (state.routineLog[d] ?? []).includes(id);
 
   const daily: RoutineDay[] = dates.map((date) => {
-    const expected = tracked(date) ? expectedOn(state, date) : [];
-    const done = expected.filter((r) => (state.routineLog[date] ?? []).includes(r.id)).length;
+    // An optional item counts only when done, so it never lowers the share.
+    const expected = tracked(date)
+      ? expectedOn(state, date).filter((r) => !r.optional || ticked(r.id, date))
+      : [];
+    const done = expected.filter((r) => ticked(r.id, date)).length;
     return {
       date,
       pct: expected.length ? done / expected.length : null,
@@ -77,17 +82,20 @@ export function routineReport(state: AppState, today: ISODate, days = 14) {
     .filter((r) => !r.date)
     .sort((a, b) => a.order - b.order)
     .map((r) => {
-      const isExpected = (d: ISODate) => tracked(d) && appliesOn(r, d);
-      const isDone = (d: ISODate) => (state.routineLog[d] ?? []).includes(r.id);
+      const isDone = (d: ISODate) => ticked(r.id, d);
+      const applies = (d: ISODate) => tracked(d) && appliesOn(r, d);
+      const isExpected = (d: ISODate) => applies(d) && (!r.optional || isDone(d));
       const cells = dates.map((date) => ({
         date,
-        state: !isExpected(date)
+        state: !applies(date)
           ? ("none" as const)
           : isDone(date)
             ? ("done" as const)
             : date === today
               ? ("open" as const)
-              : ("missed" as const),
+              : r.optional
+                ? ("skipped" as const)
+                : ("missed" as const),
       }));
       const week = range(addDays(today, -7), addDays(today, -1)).filter(isExpected);
       const last7 = { done: week.filter(isDone).length, expected: week.length };
