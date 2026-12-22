@@ -13,14 +13,17 @@ Progress was hours logged against an estimate. For work made of parts, such as a
 3. **Time is a projection per step**, in the new optional `Step.projectedMinutes`. `minutes` stays the length of one suggested block. Without a projection of its own, a step gets `minutes × max(1, estimate / sum of all the obligation's blocks)`. Existing work keeps its total without any data entry, and nothing is projected shorter than its own planned block.
 4. **Time left** = the unfinished steps' projections minus the time logged on each, where logged time covers **at most 80%** of a step. However long a step has taken, "not finished" means something is left; without the cap an overrunning step would read as zero and disappear from slack.
 5. **Pace, slack, status and sibling lag stay time-based**, on the projected total and the time left. The parts percentage is never compared with a time-based "expected" percentage: with unequal parts, 40% of the parts isn't 40% of the time. Multi-part work shows hours behind pace instead, and no pace line on its bar.
-6. **A track's percentage** is each obligation's completion weighted by its projected total, so a large guide counts for more than a small errand.
+6. **A track's percentage** is each obligation's completion weighted by its projected total, so a large guide counts for more than a small errand. Dropped obligations are left out, and one marked done counts as complete whatever its steps say. The tile and the detail header use the same function (`weightedCompletion`).
 7. **One function does this** (`projectObligations` in `src/engine/progress.ts`). It returns obligations with `estimateHours` and `doneHours` replaced by projected values, so the slack, pace and ranking code didn't have to change. The result is for calculation and display, never saved: edits start from the stored obligation.
 8. **Stored data isn't rewritten.** `doneHours` keeps adding up as "hours logged", shown for reference. `projectedMinutes` is an ordinary step field and follows ADR 0005: the seed's value applies until the step is edited in the app.
 9. **Weekly review:** a part counts for the week it was finished in (`doneOn`). Without that date it counts as finished before the week, instead of guessing from its sessions.
+10. **A track tile gives two separate signals** (`src/data/track-tiles.ts`). Its colour is danger only: the worst pace level (ADR 0013) of the track's open obligations. A track not worked on for longer than its weekly quota allows gets its "Nd ago" text highlighted in amber with an icon, and keeps its colour. Before, that turned a healthy tile yellow, which looked the same as being behind. The dispatcher's neglect rule is unchanged.
 
 ## Consequences
 
 - The percentage can stand still for days while a large part is being worked on. The time left does move, which is why both are shown.
+- An obligation marked done with open steps still shows its own share of finished parts in the track detail, while counting as complete in the total.
+- A large finished obligation keeps a track's percentage high. Its estimate is a weight, so the detail shows the hours logged on finished work, never the estimate as if it had been logged.
 - Splitting a step into more steps lowers the percentage, and deleting an open one raises it.
 - If the planned blocks add up to more than the estimate, the projected total is now the sum of the blocks, so slack can be tighter than before.
 - A projection of its own on one step doesn't change the automatic value of the others.

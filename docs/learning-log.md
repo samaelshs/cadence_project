@@ -388,3 +388,20 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 4. **Derived values are never saved**: the projected obligation looks like a stored one, so saving it by mistake would overwrite real data. Edits always start from the stored one.
 5. **Optional fields as migrations**: with a missing field that has a good default, old snapshots, seeds and queued actions keep working and nothing has to be rewritten.
 6. **Removing a function finds its callers**: deleting `creditFinished` made the type checker list the places to update. It can't find code that never called it, like quick capture, so search for the fields too.
+
+## 2026-12-22 — Clearer track tiles
+
+**Built**
+- Tile colour means pace only; a track left past its weekly goal gets "Nd ago" highlighted instead (`src/data/track-tiles.ts`); 7 tests.
+
+**Fixed**
+- Dropped obligations counted in a track's percentage, and ones marked done with open steps didn't count as complete.
+- A finished item's estimate read as time worked ("40 h of 40 h").
+- A track with only paused work left showed "✓ complete".
+
+**Concepts to learn**
+1. **One signal, one meaning**: yellow meant both "behind" and "not touched lately", so it couldn't be acted on without opening the tile. Two causes need two signals.
+2. **Never colour alone**: the highlight also has an icon and text for screen readers (`aria-hidden` on the short form, `sr-only` for the sentence), so it works without seeing amber.
+3. **Move rules out of components**: a rule inside JSX can only be checked by eye. As a pure function it takes a few lines of test per case.
+4. **Test the agreement, not only the values**: looping over every pair of statuses and comparing tile with header found the paused case that single examples miss.
+5. **A weight is not a measurement**: the same number of hours can say how much something counts or how long it took. Label which one is shown.
