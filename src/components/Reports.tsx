@@ -4,6 +4,8 @@ import { useState } from "react";
 import type { ISODate, ISODateTime } from "@/domain/types";
 import {
   academicReport,
+  leftText,
+  partsText,
   routineReport,
   semesters,
   timeReport,
@@ -405,13 +407,13 @@ function ProgressReport({ state, today }: { state: AppState; today: ISODate }) {
                 <div
                   className="relative h-2 rounded-full bg-zinc-800"
                   role="img"
-                  aria-label={`${Math.round(r.fraction * 100)}% done; pace line at ${Math.round(r.expectedFraction * 100)}%`}
+                  aria-label={`${Math.round(r.fraction * 100)}% done${r.expectedFraction === undefined ? "" : `; pace line at ${Math.round(r.expectedFraction * 100)}%`}`}
                 >
                   <div
                     className="h-full rounded-full"
                     style={{ width: `${r.fraction * 100}%`, background: SERIES }}
                   />
-                  {r.status !== "done" && r.expectedFraction > 0 && (
+                  {r.status !== "done" && !!r.expectedFraction && (
                     <div
                       className="absolute -top-1 h-4 w-0.5 rounded bg-zinc-100"
                       style={{ left: `calc(${r.expectedFraction * 100}% - 1px)` }}
@@ -420,7 +422,17 @@ function ProgressReport({ state, today }: { state: AppState; today: ISODate }) {
                   )}
                 </div>
                 <p className="text-xs tabular-nums text-zinc-400">
-                  {r.doneHours}/{r.estimateHours} h
+                  {r.parts ? (
+                    <>
+                      <span className="text-zinc-200">
+                        {partsText(r.parts)}
+                        {r.leftHours > 0 && ` · ${leftText(r.leftHours)}`}
+                      </span>{" "}
+                      <span className="text-zinc-500">{Math.round(r.loggedHours * 10) / 10} h logged</span>
+                    </>
+                  ) : (
+                    `${r.doneHours}/${r.estimateHours} h`
+                  )}
                   {r.deadline &&
                     ` · ${r.deadline.kind} ${r.deadline.date}${r.deadline.label ? ` (${r.deadline.label})` : ""}, ${
                       r.deadline.daysLeft >= 0
@@ -437,7 +449,8 @@ function ProgressReport({ state, today }: { state: AppState; today: ISODate }) {
       )}
       <p className="flex items-center gap-2 text-[11px] text-zinc-500">
         <span className="inline-block h-3 w-0.5 rounded bg-zinc-100" /> pace line: where you&apos;d be with
-        work spread evenly over your capacity up to the deadline
+        work spread evenly over your capacity up to the deadline. Work split into parts has none: its bar
+        counts finished parts, while hours behind and hours left are about time
       </p>
     </section>
   );

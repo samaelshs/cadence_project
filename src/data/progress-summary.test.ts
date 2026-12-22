@@ -72,14 +72,29 @@ describe("progress summary", () => {
     expect(progressMarkdown(s, T, ALL).split("\n")).toEqual([
       "# Progress on 2026-12-14",
       expect.stringMatching(
-        /^- Deadlines are marked by kind \(personal, soft, hard, official\)\. Percentages/,
+        /^- Deadlines are marked by kind \(personal, soft, hard, official\)\. .*counts finished parts only/,
       ),
       "## A",
-      `- **Title one**: 10% done, ${Math.round(r.expectedFraction * 100)}% expected by now, At risk, ${r.behindHours} h behind pace`,
-      "  - Steps: 1/2 done, next: Step s2",
+      `- **Title one**: 1/2 parts · 50%, On track, ${r.behindHours} h behind pace`,
+      "  - ~5 h left, 1 h logged",
+      "  - Next: Step s2",
       `  - Deadline: 2027-01-20, official (exam), 37 days left, ${r.slackHours} h spare`,
       "  - Logged in the last 7 days: 1.5 h",
     ]);
+  });
+
+  it("explains work with and without parts, and never compares parts with a time-based percentage", () => {
+    const text = copy({
+      obligations: [ob("parts", { doneHours: 9 }), ob("plain")],
+      steps: ["1", "2", "3", "4"].map((id) => step(id, "parts", { status: id === "1" ? "done" : "todo" })),
+    });
+    const line = (title: string) => text.split("\n").find((l) => l.includes(title));
+    expect(line("Title parts")).toMatch(/: 1\/4 parts · 25%, /);
+    expect(line("Title parts")).not.toContain("expected");
+    expect(line("Title plain")).toMatch(/: 50% done, \d+% expected by now, /);
+    // 3 of 4 equal parts of 10 h; hours logged elsewhere don't count.
+    expect(text).toContain("  - ~7.5 h left, 9 h logged");
+    expect(text).toContain("  - ~5 h left\n");
   });
 
   it("groups by track in track order, keeping the report's order inside", () => {
@@ -151,13 +166,13 @@ describe("progress summary", () => {
   });
 
   it("next step: one in progress first, never a blocked one", () => {
-    const next = (steps: Step[]) => copy({ steps }).match(/Steps: .*/)?.[0];
+    const next = (steps: Step[]) => copy({ steps }).match(/(Steps|Next): .*/)?.[0];
     const blocked = step("1", "one", { blockedBy: ["3"] });
-    expect(next([blocked, step("2", "one"), step("3", "one")])).toBe("Steps: 0/3 done, next: Step 2");
-    expect(next([step("2", "one"), step("3", "one", { status: "doing" })])).toContain("next: Step 3");
+    expect(next([blocked, step("2", "one"), step("3", "one")])).toBe("Next: Step 2");
+    expect(next([step("2", "one"), step("3", "one", { status: "doing" })])).toBe("Next: Step 3");
     // Blocked although in progress, and nothing else open.
     const stuck = step("1", "one", { status: "doing", blockedBy: ["elsewhere"] });
-    expect(next([stuck, step("2", "one", { status: "done" })])).toBe("Steps: 1/2 done");
+    expect(next([stuck, step("2", "one", { status: "done" })])).toBeUndefined();
   });
 
   it("counts the last 7 days' hours, also for older sessions without an obligation", () => {

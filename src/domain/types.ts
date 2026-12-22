@@ -63,15 +63,18 @@ export type ObligationStatus = "active" | "paused" | "done" | "dropped";
 
 /**
  * Something with an outcome: a project, a study guide, a milestone.
- * Progress is measured in hours (estimate vs. done), so different kinds
- * of work can be compared and paced against the same capacity.
+ * With 2 or more steps, progress is the share of steps finished and the
+ * time left is projected from them; otherwise both come from the hours
+ * (estimate vs. done). See engine/progress.ts.
  */
 export interface Obligation {
   id: string;
   trackId: string;
   title: string;
   deadlines: Deadline[];
+  /** With 2 or more steps: only used for steps without their own `projectedMinutes`. */
   estimateHours: number;
+  /** Hours logged. Read progress from engine/progress.ts, not from here. */
   doneHours: number;
   status: ObligationStatus;
   /** When pacing starts. Defaults to the obligation's creation date. */
@@ -104,7 +107,14 @@ export interface Step {
   /** The first physical/digital action. Required: it lowers start friction. */
   firstAction: string;
   load: LoadClass;
+  /** Length of a suggested block. */
   minutes: number;
+  /**
+   * How long the whole step should take, if it's more than one block. Used
+   * for time left, pace and slack of obligations with 2 or more steps; when
+   * missing it comes from `minutes` and the estimate (engine/progress.ts).
+   */
+  projectedMinutes?: number;
   status: StepStatus;
   /** Step ids that must be done first. */
   blockedBy: string[];

@@ -1,5 +1,6 @@
 import type { ISODate, ISODateTime, Obligation } from "@/domain/types";
-import { creditFinished, drivingDeadline } from "@/engine/slack";
+import { projectObligations } from "@/engine/progress";
+import { drivingDeadline } from "@/engine/slack";
 import { addDays, daysBetween, toLocal, weekday } from "@/engine/time";
 import { busyReport } from "./schedule";
 import { tallyWeek, type TallyWeekRow } from "./tallies";
@@ -100,13 +101,16 @@ export function weeklyReview(
   }
 
   const tracks = new Map(state.tracks.map((t) => [t.id, t.name]));
-  const obligations = creditFinished(state.obligations, state.steps);
+  const obligations = projectObligations(state.obligations, state.steps, state.sessions);
   const active = new Set(obligations.filter((o) => o.status === "active").map((o) => o.id));
   const rows = obligations.map((o): WeeklyRow => {
     const steps = state.steps.filter((s) => s.obligationId === o.id);
     const done = steps.filter((s) => s.status === "done");
-    // Steps done before dates were kept: a finished session that week counts instead.
-    const doneThisWeek = done.filter((s) => (s.doneOn ? inWeek(s.doneOn) : finishedInWeek.has(s.id))).length;
+    // A part without the day it was done counts as finished before the week. For
+    // work with a single step, a finished session that week counts instead.
+    const doneThisWeek = done.filter((s) =>
+      s.doneOn ? inWeek(s.doneOn) : steps.length === 1 && finishedInWeek.has(s.id),
+    ).length;
     const m = minutes.get(o.id) ?? 0;
     const est = o.estimateHours;
     const d = drivingDeadline(o);
@@ -128,7 +132,7 @@ export function weeklyReview(
         : {
             kind: "percent",
             thisWeek: est > 0 ? Math.min(1, m / 60 / est) : 0,
-            now: est > 0 ? Math.min(1, o.doneHours / est) : 0,
+            now: o.completion,
           },
       lastTouched: lt,
       daysSince: lt ? daysBetween(lt, upTo) : undefined,

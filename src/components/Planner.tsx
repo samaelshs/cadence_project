@@ -14,6 +14,8 @@ import type {
 import { newId, validateObligation, validateStep } from "@/data/edit";
 import type { AppState } from "@/data/state";
 import { dispatch } from "@/data/store";
+import { leftText, partsText } from "@/data/reports";
+import { automaticMinutes, hoursLeft, projectObligations } from "@/engine/progress";
 import { drivingDeadline } from "@/engine/slack";
 import { addDays } from "@/engine/time";
 
@@ -35,6 +37,10 @@ export function Planner({ state, today, onClose }: { state: AppState; today: ISO
   const [open, setOpen] = useState<string | null>(null);
   const [showClosed, setShowClosed] = useState(false);
 
+  // For display only: edits always start from the stored obligation.
+  const projected = new Map(
+    projectObligations(state.obligations, state.steps, state.sessions).map((o) => [o.id, o]),
+  );
   const tracks = state.tracks.filter((t) => !t.archived).sort((a, b) => a.position - b.position);
 
   const newObligation = (trackId: string): Obligation => ({
@@ -113,6 +119,7 @@ export function Planner({ state, today, onClose }: { state: AppState; today: ISO
                 const left = steps.filter((s) => s.status !== "done").length;
                 const due = drivingDeadline(o);
                 const isOpen = open === o.id;
+                const p = projected.get(o.id);
                 return (
                   <li key={o.id} className="rounded-lg border border-zinc-800 bg-zinc-950/50">
                     <div className="flex items-start gap-2 p-3">
@@ -130,8 +137,11 @@ export function Planner({ state, today, onClose }: { state: AppState; today: ISO
                           )}
                         </div>
                         <div className="text-xs text-zinc-500">
-                          {o.doneHours}/{o.estimateHours} h
-                          {due && ` · ${due.kind} ${due.date}`} · {left} step{left === 1 ? "" : "s"} left
+                          {p?.parts
+                            ? `${partsText(p.parts)}${hoursLeft(p) > 0 ? ` · ${leftText(hoursLeft(p))}` : ""}`
+                            : `${o.doneHours}/${o.estimateHours} h`}
+                          {due && ` · ${due.kind} ${due.date}`}
+                          {!p?.parts && ` · ${left} step${left === 1 ? "" : "s"} left`}
                         </div>
                       </button>
                       <button
@@ -203,6 +213,9 @@ function ObligationForm(props: {
   const [tried, setTried] = useState(false);
   const errors = validateObligation(props.state, o);
   const set = (patch: Partial<Obligation>) => setO({ ...o, ...patch });
+  // Recalculated as the estimate is typed.
+  const [projected] = projectObligations([o], props.state.steps, props.state.sessions);
+  const parts = projected.parts;
   const setDeadline = (i: number, patch: Partial<Deadline>) =>
     set({ deadlines: o.deadlines.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
 
@@ -256,7 +269,7 @@ function ObligationForm(props: {
           />
         </label>
         <label className={label}>
-          Done (h)
+          {parts ? "Hours logged" : "Done (h)"}
           <input
             className={input}
             type="number"
@@ -268,6 +281,18 @@ function ObligationForm(props: {
           />
         </label>
       </div>
+      {parts && (
+        <p className="text-xs text-zinc-500">
+          Projected total:{" "}
+          {Number.isFinite(projected.estimateHours) ? (
+            <span className="text-zinc-200">{Math.round(projected.estimateHours * 10) / 10} h</span>
+          ) : (
+            "–"
+          )}
+          , calculated from its {parts.total} parts. The estimate is only used for parts without their own
+          projected time. Hours logged don&apos;t change the percentage: finished parts do.
+        </p>
+      )}
       <label className={`${label} sm:w-1/4`}>
         Pacing starts
         <input className={input} type="date" value={o.startDate} onChange={(e) => set({ startDate: e.target.value })} />
@@ -344,6 +369,8 @@ function StepForm(props: { state: AppState; initial: Step; isNew: boolean; onDon
   const set = (patch: Partial<Step>) => setS({ ...s, ...patch });
   const running = props.state.active?.stepId === s.id;
   const ob = props.state.obligations.find((o) => o.id === s.obligationId);
+  const all = [...props.state.steps.filter((x) => x.obligationId === s.obligationId && x.id !== s.id), s];
+  const automatic = ob ? Math.round(automaticMinutes(s, ob.estimateHours, all)) : NaN;
   const siblings = props.state.steps.filter(
     (x) => x.obligationId === s.obligationId && x.id !== s.id && x.status !== "done",
   );
@@ -385,7 +412,7 @@ function StepForm(props: { state: AppState; initial: Step; isNew: boolean; onDon
           </select>
         </label>
         <label className={label}>
-          Minutes
+          Block length (min)
           <input
             className={input}
             type="number"
@@ -394,6 +421,21 @@ function StepForm(props: { state: AppState; initial: Step; isNew: boolean; onDon
             step={5}
             value={Number.isNaN(s.minutes) ? "" : s.minutes}
             onChange={(e) => set({ minutes: num(e.target.value) })}
+          />
+        </label>
+        <label className={label}>
+          Projected time (min)
+          <input
+            className={input}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step="any"
+            placeholder={Number.isFinite(automatic) ? `${automatic} (automatic)` : undefined}
+            value={s.projectedMinutes === undefined || Number.isNaN(s.projectedMinutes) ? "" : s.projectedMinutes}
+            onChange={(e) =>
+              set({ projectedMinutes: e.target.value === "" ? undefined : Number(e.target.value) })
+            }
           />
         </label>
         <label className={label}>
@@ -423,6 +465,12 @@ function StepForm(props: { state: AppState; initial: Step; isNew: boolean; onDon
           />
         </label>
       </div>
+
+      <p className="text-xs text-zinc-500">
+        Projected time is how long the whole step should take; empty means automatic. The block length is
+        separate: one sitting, as suggested on the Now card.
+        {all.length < 2 && " Used once the obligation has 2 or more steps."}
+      </p>
 
       {props.state.resources.length > 0 && (
         <fieldset className="flex flex-wrap gap-3 text-sm">

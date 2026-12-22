@@ -1,5 +1,6 @@
 import type { ISODateTime, LoadClass, Obligation, Step } from "@/domain/types";
 import { dispatch as rank } from "@/engine/dispatch";
+import { hoursLeft, projectObligations } from "@/engine/progress";
 import { computeSlack } from "@/engine/slack";
 import { addDays, toLocal } from "@/engine/time";
 import { localToISO, upcomingAppointments, type Appointment, type Doctor } from "./appointments";
@@ -7,6 +8,7 @@ import { effectiveCapacity } from "./calendar";
 import type { Change } from "./capture-schema";
 import { todoBuckets } from "./todos";
 import { checklistFor } from "./checklist";
+import { leftText, partsText } from "./reports";
 import { describeClashes, findClashes, scheduleGate, type Clash } from "./schedule";
 import { focusDay, focusMed } from "./focus";
 import { reduce, toDispatchInput, type Action, type AppState } from "./state";
@@ -33,7 +35,8 @@ export function captureContext(state: AppState, instant: ISODateTime): string {
     Date.parse(instant),
   );
   const capacity = effectiveCapacity(state);
-  const slack = computeSlack(state.obligations, capacity, today);
+  const obligations = projectObligations(state.obligations, state.steps, state.sessions);
+  const slack = computeSlack(obligations, capacity, today);
   const result = rank(toDispatchInput(state, { instant, today, minutes }));
   const L: string[] = [];
 
@@ -61,12 +64,15 @@ export function captureContext(state: AppState, instant: ISODateTime): string {
   L.push("", "Tracks (id: name):");
   for (const t of state.tracks.filter((t) => !t.archived)) L.push(`- ${t.id}: ${t.name}`);
 
-  L.push("", "Obligations (id | title | track | deadlines | done/estimate h | spare h):");
-  for (const o of state.obligations.filter((o) => o.status === "active" || o.status === "paused")) {
+  L.push("", "Obligations (id | title | track | deadlines | progress | spare h):");
+  for (const o of obligations.filter((o) => o.status === "active" || o.status === "paused")) {
     const dl = o.deadlines.map((d) => `${d.kind} ${d.date}${d.label ? ` (${d.label})` : ""}`).join(", ");
     const sl = slack.get(o.id)?.slackHours;
+    const progress = o.parts
+      ? `${partsText(o.parts)}, ${leftText(hoursLeft(o))}`
+      : `${o.doneHours}/${o.estimateHours} h done`;
     L.push(
-      `- ${o.id} | ${o.title} | ${o.trackId} | ${dl} | ${o.doneHours}/${o.estimateHours}${o.status === "paused" ? " | paused" : ""}${sl !== undefined ? ` | ${sl}` : ""}`,
+      `- ${o.id} | ${o.title} | ${o.trackId} | ${dl} | ${progress}${o.status === "paused" ? " | paused" : ""}${sl !== undefined ? ` | ${Math.round(sl * 10) / 10}` : ""}`,
     );
   }
 

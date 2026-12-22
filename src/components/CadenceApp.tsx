@@ -9,7 +9,8 @@ import { checklistFor, nextOrder } from "@/data/checklist";
 import { activeConstraints, breakDue, toDispatchInput, type SeedSource } from "@/data/state";
 import { dispatch, reset, useCadence } from "@/data/store";
 import { companionFor, dispatch as rank } from "@/engine/dispatch";
-import { computeSlack, creditFinished } from "@/engine/slack";
+import { projectObligations } from "@/engine/progress";
+import { computeSlack } from "@/engine/slack";
 import { capacityOn } from "@/engine/time";
 import { AccountBar } from "./AccountBar";
 import { ActiveSession } from "./ActiveSession";
@@ -79,8 +80,8 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
 
   const result = rank(toDispatchInput(state, clock));
   const capacity = effectiveCapacity(state);
-  const credited = creditFinished(state.obligations, state.steps);
-  const slack = computeSlack(credited, capacity, clock.today);
+  const projected = projectObligations(state.obligations, state.steps, state.sessions);
+  const slack = computeSlack(projected, capacity, clock.today);
   const constraints = activeConstraints(state, clock.today);
   const tz = state.settings.timeZone;
   const { instant, today } = clock;
@@ -151,7 +152,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               instant={instant}
             />
           </span>
-          <CapacityInfo slack={slack} obligations={credited} />
+          <CapacityInfo slack={slack} obligations={projected} />
         </div>
       </header>
 
@@ -172,7 +173,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
 
       <TrackRail
         tracks={state.tracks}
-        obligations={credited}
+        obligations={projected}
         slack={slack}
         capacity={capacity}
         lastTouched={state.lastTouched}

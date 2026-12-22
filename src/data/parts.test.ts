@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import example from "../../seed/example.json";
 import type { Obligation, Seed, Step } from "@/domain/types";
-import { creditFinished } from "@/engine/slack";
+import { projectObligations } from "@/engine/progress";
 import { orderedParts } from "./parts";
 import { initState, mergeSeed, reduce, type AppState } from "./state";
 
@@ -78,11 +78,14 @@ describe("obligations done in parts", () => {
     const before = run(initState(withGuide([old], { ...guide, partsInOrder: undefined })), "g", {
       finished: true,
     });
-    const credit = (s: AppState) => creditFinished(s.obligations, s.steps).find((o) => o.id === "guide")!;
+    const credit = (s: AppState) =>
+      projectObligations(s.obligations, s.steps, s.sessions).find((o) => o.id === "guide")!;
     expect(credit(before).doneHours).toBe(14);
 
     const after = mergeSeed(before, withGuide([part(1, "done"), ...[2, 3].map((i) => part(i))]));
     expect(status(after)).toEqual(["g1:done", "g2:todo", "g3:todo"]);
-    expect(credit(after).doneHours).toBe(1.5);
+    // One of three equal parts of 14 h; the 1.5 h logged on the old step stay for reference.
+    expect(credit(after)).toMatchObject({ parts: { done: 1, total: 3 }, loggedHours: 1.5 });
+    expect(credit(after).doneHours).toBeCloseTo(14 / 3);
   });
 });

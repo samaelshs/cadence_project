@@ -17,7 +17,8 @@ import {
   type DispatchInput,
 } from "./dispatch";
 import { computePace, siblingLag } from "./pacing";
-import { computeSlack, creditFinished, drivingDeadline } from "./slack";
+import { projectObligations } from "./progress";
+import { computeSlack, drivingDeadline } from "./slack";
 import { capacityBetween, currentWindow, parseClock, toLocal } from "./time";
 
 // ---------- fixture: a small, fake version of a real semester ----------
@@ -277,21 +278,23 @@ describe("start dates and finished parts", () => {
 
   it("a part with every step done counts as complete, however few hours were logged", () => {
     const done = steps.map((s) => (s.obligationId === "proj" ? { ...s, status: "done" as const } : s));
-    const credited = creditFinished(
+    const credited = projectObligations(
       obligations.map((o) => (o.id === "proj" ? { ...o, doneHours: 1.4 } : o)),
       done,
+      [],
     );
     expect(credited.find((o) => o.id === "proj")!.doneHours).toBe(4);
     // Open steps, or no steps at all: hours stay as logged.
     expect(credited.find((o) => o.id === "build")!.doneHours).toBe(0);
-    const noSteps = creditFinished([ob({ id: "x", trackId: "thesis", doneHours: 2 })], done);
+    const noSteps = projectObligations([ob({ id: "x", trackId: "thesis", doneHours: 2 })], done, []);
     expect(noSteps[0].doneHours).toBe(2);
-    // Hours above the estimate aren't cut.
-    const over = creditFinished(
+    // Hours above the estimate don't change the projection; they stay as logged.
+    const over = projectObligations(
       obligations.map((o) => (o.id === "proj" ? { ...o, doneHours: 5 } : o)),
       done,
+      [],
     );
-    expect(over.find((o) => o.id === "proj")!.doneHours).toBe(5);
+    expect(over.find((o) => o.id === "proj")).toMatchObject({ doneHours: 4, estimateHours: 4, loggedHours: 5 });
   });
 });
 
