@@ -19,7 +19,7 @@ import { liveWindows, type FocusPlan } from "./focus";
 import { effectiveCapacity, setCalendar, setTravelMinutes, type CalendarSnapshot } from "./calendar";
 import { deleteStep, upsertObligation, upsertStep } from "./edit";
 import { logWater, removeWater, setHydration, type HydrationSettings, type WaterEntry } from "./hydration";
-import { removeRoutine, upsertMyRoutine } from "./checklist";
+import { removeRoutine, reorderGroup, setUpGroup, upsertMyRoutine } from "./checklist";
 import {
   logTally,
   removeTally,
@@ -463,6 +463,8 @@ export type Action =
   | { type: "setEventMark"; key: string; mark: EventMark | null }
   | { type: "upsertMyRoutine"; routine: Routine }
   | { type: "removeRoutine"; id: string }
+  | { type: "setUpGroup"; group: NonNullable<Routine["group"]>; routines: Routine[] }
+  | { type: "reorderGroup"; group: NonNullable<Routine["group"]>; ids: string[] }
   | { type: "setDoseTime"; id: string; date: ISODate; at: ISODateTime }
   | { type: "addFeedback"; note: FeedbackNote }
   | { type: "setFeedbackDone"; id: string; done: boolean }
@@ -543,6 +545,10 @@ export function reduce(state: AppState, a: Action): AppState {
       return upsertMyRoutine(state, a.routine);
     case "removeRoutine":
       return removeRoutine(state, a.id);
+    case "setUpGroup":
+      return setUpGroup(state, a.group, a.routines);
+    case "reorderGroup":
+      return reorderGroup(state, a.group, a.ids);
     case "setDoseTime":
       return setDoseTime(state, a.id, a.date, a.at);
     case "addFeedback":

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { FillerTask, ISODate, Resource, Routine, WaitingOn } from "@/domain/types";
+import { progressOf } from "@/data/bathroom";
 import { fillersFor, pickFiller } from "@/engine/dispatch";
 import { daysBetween } from "@/engine/time";
 
@@ -11,6 +12,9 @@ const h3 = "mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-400";
 /** Daily checklist (morning chain etc.), with items added in the app: today only or every day. */
 export function Routines(props: {
   routines: Routine[];
+  /** The bathroom steps, shown as one line that opens their own view. */
+  bathroom: Routine[];
+  onOpenBathroom: () => void;
   done: string[];
   today: ISODate;
   onSet: (id: string, done: boolean) => void;
@@ -23,7 +27,10 @@ export function Routines(props: {
   const [time, setTime] = useState("");
   const [once, setOnce] = useState(true);
   const items = props.routines;
-  const count = items.filter((r) => props.done.includes(r.id)).length;
+  const bathroom = progressOf(props.bathroom, props.done);
+  // Each required bathroom step counts, as in the reports.
+  const count = items.filter((r) => props.done.includes(r.id)).length + bathroom.done;
+  const total = items.length + bathroom.total;
   const input =
     "rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-sm text-zinc-100 focus:border-sky-500 focus:outline-none";
 
@@ -31,7 +38,7 @@ export function Routines(props: {
     <section className={card}>
       <div className="flex items-baseline justify-between">
         <h3 className={h3}>
-          Today&apos;s checklist <span className="text-zinc-500">{count}/{items.length}</span>
+          Today&apos;s checklist <span className="text-zinc-500">{count}/{total}</span>
         </h3>
         <span className="flex gap-3 text-xs text-zinc-400">
           {items.length > 0 && (
@@ -141,6 +148,29 @@ export function Routines(props: {
             </li>
           );
         })}
+        {props.bathroom.length > 0 && (
+          <li>
+            <button
+              onClick={props.onOpenBathroom}
+              className="flex w-full items-center gap-3 rounded px-1 py-1 text-left hover:bg-zinc-800"
+            >
+              <span
+                aria-hidden
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${
+                  bathroom.complete ? "border-emerald-400 bg-emerald-400 text-zinc-900" : "border-zinc-600"
+                }`}
+              >
+                {bathroom.complete ? "✓" : ""}
+              </span>
+              <span className={bathroom.complete ? "text-zinc-500" : ""}>
+                Bathroom{bathroom.total > 0 && ` ${bathroom.done}/${bathroom.total}`}
+              </span>
+              <span className="ml-auto text-zinc-500" aria-hidden>
+                ›
+              </span>
+            </button>
+          </li>
+        )}
       </ul>
     </section>
   );

@@ -280,8 +280,8 @@ function RoutinesReport({ state, today }: { state: AppState; today: ISODate }) {
               <span
                 key={c.date}
                 role="cell"
-                title={`${row.title}, ${dayLabel(c.date)}: ${c.state === "none" ? "not scheduled / not tracked" : c.state}`}
-                aria-label={`${dayLabel(c.date)}: ${c.state === "none" ? "not scheduled" : c.state}`}
+                title={`${row.title}, ${dayLabel(c.date)}: ${c.state === "none" ? "not scheduled / not tracked" : c.state === "skipped" ? "optional, not done" : c.state}`}
+                aria-label={`${dayLabel(c.date)}: ${c.state === "none" ? "not scheduled" : c.state === "skipped" ? "optional, not done" : c.state}`}
                 className="mx-auto flex aspect-square w-full max-w-4 items-center justify-center rounded-[3px] text-[10px] leading-none"
                 style={
                   c.state === "done"
@@ -295,7 +295,7 @@ function RoutinesReport({ state, today }: { state: AppState; today: ISODate }) {
               >
                 {c.state === "missed" ? (
                   "×"
-                ) : c.state === "none" ? (
+                ) : c.state === "none" || c.state === "skipped" ? (
                   <span className="h-1 w-1 rounded-full bg-zinc-700" />
                 ) : (
                   ""
@@ -320,7 +320,8 @@ function RoutinesReport({ state, today }: { state: AppState; today: ISODate }) {
           open
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block h-1 w-1 rounded-full bg-zinc-700" /> not scheduled
+          <span className="inline-block h-1 w-1 rounded-full bg-zinc-700" /> not scheduled, or
+          optional
         </span>
       </p>
       <DataTable

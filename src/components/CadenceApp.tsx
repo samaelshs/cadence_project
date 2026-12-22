@@ -23,6 +23,8 @@ import { Reports } from "./Reports";
 import { WeeklyReview } from "./WeeklyReview";
 import { YourData } from "./YourData";
 import { BlockedBanner, PhoneBlocker, type NextAction } from "./PhoneBlocker";
+import { Bathroom } from "./Bathroom";
+import { bathroomSteps } from "@/data/bathroom";
 import { useBlockerSync } from "@/data/blocker-client";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
@@ -53,16 +55,22 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
     () =>
       typeof window !== "undefined" && new URLSearchParams(window.location.search).get("blocked") === "open",
   );
+  // The QR code on the bathroom wall opens /?routine=bathroom (ADR 0019).
+  const [bathroom, setBathroom] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("routine") === "bathroom",
+  );
   // From the Sunday notification: ?review=week opens the weekly review.
   const [view, setView] = useState<View>(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("review") === "week"
       ? "review"
       : "now",
   );
-  // Opened once: drop ?review=week or ?blocked=open so a reload or reopening the app starts on "now".
+  // Opened once: drop ?review=week, ?blocked=open or ?routine=bathroom so a reload or reopening the app starts on "now".
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    if (p.has("review") || p.has("blocked"))
+    if (p.has("review") || p.has("blocked") || p.has("routine"))
       history.replaceState(null, "", window.location.pathname);
   }, []);
   if (!state || !clock) {
@@ -147,6 +155,9 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         </div>
       </header>
 
+      {bathroom && view === "now" && (
+        <Bathroom state={state} today={today} instant={instant} onClose={() => setBathroom(false)} />
+      )}
       {blocked && (
         <BlockedBanner state={state} instant={instant} next={nextAction} onClose={() => setBlocked(false)} />
       )}
@@ -301,7 +312,12 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
             <TodosPanel state={state} today={today} />
             <AppointmentsPanel state={state} instant={instant} onOpen={() => setView("appointments")} />
             <Routines
-              routines={checklistFor(state, today)}
+              routines={checklistFor(state, today).filter((r) => !r.group)}
+              bathroom={bathroomSteps(state)}
+              onOpenBathroom={() => {
+                setBathroom(true);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
               done={state.routineLog[today] ?? []}
               today={today}
               onSet={(id, done) => dispatch({ type: "setRoutine", id, today, done })}
@@ -314,6 +330,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
                     order: nextOrder(state),
                     ...(r.time ? { time: r.time } : {}),
                     ...(r.once ? { date: today } : {}),
+                    addedOn: today,
                   },
                 })
               }

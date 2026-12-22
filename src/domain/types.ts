@@ -188,6 +188,12 @@ export interface Routine {
   days?: number[];
   /** Only on this date (a one-day checklist item added in the app). */
   date?: ISODate;
+  /** Shown together in its own view (ADR 0019), not one by one in the checklist. */
+  group?: "bathroom";
+  /** Never missed: counts when done, neutral when not. */
+  optional?: boolean;
+  /** The local day it was added in the app; not expected before it. Older and seed items have none. */
+  addedOn?: ISODate;
 }
 
 export interface Settings {
