@@ -4,6 +4,7 @@ import { adminClient, bearerMatches, sendToUser } from "@/server/push";
 import { refreshCalendar, usersDueForRefresh } from "@/server/calendar";
 import { signDoseToken, signWaterToken } from "@/server/water";
 import { takeSnapshots } from "@/server/snapshots";
+import { syncAllBlockers } from "@/server/blocker";
 
 /** Calendar refreshes can take a few seconds per feed. */
 export const maxDuration = 60;
@@ -84,6 +85,10 @@ async function tick() {
     if (statusError) console.error("tick status not saved", statusError.message);
   }
 
+  // Block times for the phone (ADR 0018), after the reminders so they never
+  // delay them. Never fails the tick; does nothing before migration 0007.
+  const blockers = await syncAllBlockers(sb).catch(() => 0);
+
   // Daily snapshots (ADR 0017), after the reminders so they never delay them.
   // Never fails the tick (e.g. before migration 0006 has been run).
   const snapshots = await takeSnapshots(
@@ -108,5 +113,5 @@ async function tick() {
     }
   }
 
-  return { users: docs?.length ?? 0, sent, snapshots, calendars, at: instant };
+  return { users: docs?.length ?? 0, sent, blockers, snapshots, calendars, at: instant };
 }

@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { syncBlockerQuietly } from "@/server/blocker";
 import { adminClient } from "@/server/push";
 import { applyServerAction, verifyDoseToken } from "@/server/water";
 
@@ -13,7 +15,8 @@ export async function POST(request: Request) {
   const t = secret && body?.token ? verifyDoseToken(secret, body.token) : null;
   if (!t || !Array.isArray(t.ids)) return Response.json({ error: "invalid or expired" }, { status: 401 });
 
-  const result = await applyServerAction(adminClient(), t.u, {
+  const sb = adminClient();
+  const result = await applyServerAction(sb, t.u, {
     type: "setDoses",
     ids: t.ids,
     date: t.d,
@@ -21,5 +24,8 @@ export async function POST(request: Request) {
   });
   if (result === "no-data") return Response.json({ error: "no data for this account" }, { status: 404 });
   if (result === "conflict") return Response.json({ error: "busy, try again" }, { status: 503 });
+  // The focus dose moves peak 1, so the phone may need new block times
+  // (ADR 0018). After the response, so it can't delay or fail the dose.
+  after(() => syncBlockerQuietly(sb, t.u));
   return Response.json({ ok: true });
 }

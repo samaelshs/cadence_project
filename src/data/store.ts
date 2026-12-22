@@ -126,6 +126,15 @@ export async function accessToken(): Promise<string | null> {
 
 // ------------------------------------------------------------ sync
 
+type SavedListener = (actions: Action[], state: AppState) => void;
+const savedListeners = new Set<SavedListener>();
+
+/** Be told which of this device's actions have just reached the account. */
+export function onSaved(listener: SavedListener) {
+  savedListeners.add(listener);
+  return () => savedListeners.delete(listener);
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running = false;
 let again = false;
@@ -193,6 +202,8 @@ async function runSync() {
           ? "Your account is empty and this page only has example data. On the laptop, run `npm run dev`, open http://localhost:3000 and sign in there: that uploads your real data."
           : undefined,
     });
+    if (result.outcome === "saved" || result.outcome === "uploaded")
+      savedListeners.forEach((l) => l(snapshot.pending, result.local.state));
   } catch (e) {
     if (gen !== generation) return;
     setStatus({

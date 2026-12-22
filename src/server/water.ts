@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reduce, type Action } from "@/data/state";
 import { supabaseRemote } from "@/data/supabase-remote";
+import type { Remote } from "@/data/sync";
 
 /**
  * Answering a hydration nudge from the notification, without opening the
@@ -84,7 +85,10 @@ export async function applyServerAction(
   userId: string,
   action: Action,
 ): Promise<"ok" | "no-data" | "conflict"> {
-  const remote = supabaseRemote(sb, userId);
+  return applyAction(supabaseRemote(sb, userId), action);
+}
+
+export async function applyAction(remote: Remote, action: Action): Promise<"ok" | "no-data" | "conflict"> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const doc = await remote.load();
     if (!doc) return "no-data";
