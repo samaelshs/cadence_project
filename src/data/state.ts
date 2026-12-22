@@ -29,6 +29,7 @@ import {
   type Tally,
   type TallyEntry,
 } from "./tallies";
+import { addBlockPass, clearDayOff, setDayOff, type BlockPass } from "./blocker";
 import { endBusy, scheduleGate, setEventMark, upsertBusy, type BusyBlock, type EventMark } from "./schedule";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 import { creditFinished } from "@/engine/slack";
@@ -90,6 +91,10 @@ export interface AppState extends Seed {
   /** One-tap habit counters and their entries (ADR 0016). */
   tallies?: Tally[];
   tallyLog?: TallyEntry[];
+  /** Phone blocker (ADR 0018): "Ignore block" passes used. */
+  blockPasses?: BlockPass[];
+  /** Days without peak blocking → when each was set. */
+  daysOff?: Record<ISODate, ISODateTime>;
 }
 
 export interface ActiveSession {
@@ -466,7 +471,11 @@ export type Action =
   | { type: "removeTally"; id: string }
   | { type: "reorderTallies"; ids: string[] }
   | { type: "logTally"; entry: TallyEntry }
-  | { type: "removeTallyEntry"; id: string };
+  | { type: "removeTallyEntry"; id: string }
+  /** Only the server records one, after the webhook accepted it (src/server/blocker.ts). */
+  | { type: "addBlockPass"; pass: BlockPass }
+  | { type: "setDayOff"; day: ISODate; at: ISODateTime }
+  | { type: "clearDayOff"; day: ISODate };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -552,5 +561,11 @@ export function reduce(state: AppState, a: Action): AppState {
       return logTally(state, a.entry);
     case "removeTallyEntry":
       return removeTallyEntry(state, a.id);
+    case "addBlockPass":
+      return addBlockPass(state, a.pass);
+    case "setDayOff":
+      return setDayOff(state, a.day, a.at);
+    case "clearDayOff":
+      return clearDayOff(state, a.day);
   }
 }

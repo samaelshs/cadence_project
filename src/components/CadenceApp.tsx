@@ -22,6 +22,8 @@ import { Planner } from "./Planner";
 import { Reports } from "./Reports";
 import { WeeklyReview } from "./WeeklyReview";
 import { YourData } from "./YourData";
+import { BlockedBanner, PhoneBlocker, type NextAction } from "./PhoneBlocker";
+import { useBlockerSync } from "@/data/blocker-client";
 import { AppointmentsPanel, Appointments } from "./Appointments";
 import { CaptureBox } from "./CaptureBox";
 import { TodosPanel } from "./TodosPanel";
@@ -44,15 +46,23 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
   const clock = useClock(state?.settings.timeZone);
   // Close notifications about things already done in the app (ADR 0004).
   useNotificationCleanup(state);
+  // Tell the phone when a saved change moves the block times (ADR 0018).
+  useBlockerSync();
+  // MacroDroid opens /?blocked=open when it blocks an app: show the banner.
+  const [blocked, setBlocked] = useState(
+    () =>
+      typeof window !== "undefined" && new URLSearchParams(window.location.search).get("blocked") === "open",
+  );
   // From the Sunday notification: ?review=week opens the weekly review.
   const [view, setView] = useState<View>(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("review") === "week"
       ? "review"
       : "now",
   );
-  // Opened once: drop ?review=week so a reload or reopening the app starts on "now".
+  // Opened once: drop ?review=week or ?blocked=open so a reload or reopening the app starts on "now".
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("review"))
+    const p = new URLSearchParams(window.location.search);
+    if (p.has("review") || p.has("blocked"))
       history.replaceState(null, "", window.location.pathname);
   }, []);
   if (!state || !clock) {
@@ -77,6 +87,24 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
   const fmed = focusMed(state);
   const focus = fd && fmed ? { ...fd, med: fmed } : undefined;
   const start = (stepId: string) => dispatch({ type: "startSession", stepId, instant });
+
+  /** For the blocked banner: what the Now column shows below. */
+  const nextAction: NextAction | undefined =
+    activeStep && activeOb
+      ? { label: "In a focus block", title: activeStep.title, detail: activeStep.firstAction }
+      : pause
+        ? { label: "Break", title: "Away from the desk: water, a small meal, stand up." }
+        : !gate.paused && result.now
+          ? {
+              label: "Now",
+              title: result.now.step.title,
+              detail: result.now.step.firstAction,
+              start: () => {
+                setView("now");
+                start(result.now!.step.id);
+              },
+            }
+          : undefined;
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 sm:p-6">
@@ -119,6 +147,9 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
         </div>
       </header>
 
+      {blocked && (
+        <BlockedBanner state={state} instant={instant} next={nextAction} onClose={() => setBlocked(false)} />
+      )}
       <AccountBar />
       <CaptureBox state={state} instant={instant} />
 
@@ -300,6 +331,7 @@ export function CadenceApp({ seed, source }: { seed: Seed; source: SeedSource })
               onResolve={(id) => dispatch({ type: "setWaitingResolved", id, resolved: true })}
             />
             <FeedbackPanel state={state} />
+            <PhoneBlocker state={state} instant={instant} />
           </aside>
         </div>
       )}

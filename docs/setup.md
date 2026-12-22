@@ -125,3 +125,37 @@ from public.state_snapshots order by taken_at desc limit 5;
 ```
 
 4. In the app: footer → **Your data** lists the snapshots, with download and restore. Restoring keeps the current data as a "before a restore" snapshot first, so a restore can be undone by restoring that one.
+
+## 11. Phone blocker (MacroDroid)
+
+Cadence tells MacroDroid when distracting apps are blocked; MacroDroid blocks them. Needs the schedule from section 6. Background: [ADR 0018](decisions/0018-phone-blocker.md). MacroDroid's menu names may differ a little between versions.
+
+**Server**
+
+1. **Supabase → SQL Editor**: run [`supabase/migrations/0007_phone_blocker.sql`](../supabase/migrations/0007_phone_blocker.sql). Expect "Success. No rows returned".
+2. Deploy.
+
+**Phone: receive the times**
+
+3. In MacroDroid → **Variables**, create five **global Integer** variables, spelled exactly: `peakFrom`, `peakUntil`, `studyUntil`, `passUntil`, `sentAt`. A webhook only fills variables that already exist.
+4. New macro **Cadence times**: trigger **Webhook (URL)** with the identifier `cadence`; as action, a toast such as `Cadence: times received`. Copy the full address it shows (`https://trigger.macrodroid.com/<device id>/cadence`, not the shortened one). It's a password: paste it only into Cadence, never into chat or files.
+5. In Cadence on the phone, signed in: **Phone blocker** (last panel) → paste the address → **Save** → **Send test**. The toast appears, and `sentAt` has a value under Variables. While the blocker is off, a test sends zeros.
+
+**Phone: block**
+
+6. New macro **Cadence block**: trigger **Application launched**, and pick TikTok and the games. Add the conditions (as constraints, or an *If* around the actions), comparing with the current time in **seconds** (magic text `{system_time}`; check with a toast that it has 10 digits, as `sentAt` does):
+   - `{system_time}` ≥ `passUntil`, **and**
+   - either (`{system_time}` ≥ `peakFrom` and `{system_time}` < `peakUntil`), or `{system_time}` < `studyUntil`.
+7. Its action: **open website** `https://<your-app>.vercel.app/?blocked=open`. Cadence then shows until when it's blocked, the next action, and "Ignore block".
+8. Android settings for MacroDroid, so it keeps working in the background: battery **no restrictions**, **autostart** on, and (Xiaomi) **display pop-up windows while running in the background** on.
+9. In Cadence: tick **Block apps on my phone**.
+
+An app already open when a block starts isn't closed by this macro, only the next launch is. To cover that, add a second trigger to **Cadence block** (e.g. a regular interval) with a condition on the foreground app.
+
+To check what the server last sent, without showing the address:
+
+```sql
+select enabled, last_plan, last_sent_at, last_error from public.phone_blocker;
+```
+
+If the address leaks, get a new one in MacroDroid and save it under **change**.

@@ -330,3 +330,17 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 4. **Content hashing with a canonical form**: sorting object keys before hashing (`stableJson`) makes equal data give equal hashes, so an unchanged day isn't stored twice.
 5. **Make a destructive operation undoable**: restore first saves what it is about to replace, so the undo is just another restore.
 6. **Races with in-flight work**: a sync that started before the restore could save old actions on top of it. Pausing sync and waiting for the one in flight removes the race instead of hoping it doesn't happen.
+
+## 2026-12-22 — Phone blocker
+
+**Built**
+- `src/data/blocker.ts` (block times, passes, days off), `src/server/blocker.ts` and `/api/blocker/*`, a tick step, migration 0007, the **Phone blocker** panel and the `/?blocked=open` banner ([ADR 0018](decisions/0018-phone-blocker.md)); 42 tests.
+
+**Concepts to learn**
+1. **Send state, not events**: "here is the whole plan" can be repeated, lost or resent without harm; "now switch off" can't. Look up: level-triggered vs edge-triggered, idempotent messages.
+2. **Leases**: a block with an end time expires by itself if the sender disappears, like a lock with a timeout.
+3. **Two systems, no shared transaction**: the webhook and the database can't succeed together atomically. Pick the order whose failure is cheaper, make retries safe with an id, and undo what was done if the second step fails (a "compensating action").
+4. **Server-side request forgery (SSRF)**: a server that fetches a user-given URL can be pointed at internal addresses. Allow one exact host, only https, and follow no redirects.
+5. **"Accepted" is not "delivered"**: a 200 from a relay only says the relay has it. The UI should claim no more than that.
+6. **Wall-clock vs elapsed time**: "12:00" is not always 12 hours after midnight. On the day the clocks change, add durations to instants and convert clock times on their own date.
+7. **Dependency injection for tests**: the pass logic gets its store, remote, clock and webhook as arguments, so tests can make each one fail.
