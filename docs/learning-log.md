@@ -361,3 +361,14 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 4. **Immutable fields are the reducer's job**: every screen could send a new `addedOn` by mistake; one rule in the reducer protects it everywhere.
 5. **Pure functions can look ahead**: because the dispatcher takes the time as an argument, asking "what would you say at 12:40?" is just another call, with no side effects.
 6. **Implementation intentions**: tying an action to a place ("when I stand at the sink, I scan") works better than a reminder at a fixed time.
+
+## 2026-12-22 — Copy progress summary
+
+**Built**
+- **Copy summary** in Reports: the Progress section as Markdown (`src/data/progress-summary.ts`); 9 tests.
+
+**Concepts to learn**
+1. **One source for the numbers**: the text is built from the same `academicReport` rows as the screen, so the two can't disagree.
+2. **Allow-list over block-list**: the text is built from named progress fields, so a new private field in the state can't leak into it by accident.
+3. **Escaping depends on where text goes**: a title is harmless on screen (React escapes HTML) but `*` or `<` changes a Markdown document. Escape for the destination, at the moment of writing.
+4. **The clipboard can fail**: `navigator.clipboard` exists only on secure pages (https or localhost) and may be refused. A copy button needs a way out for that.
