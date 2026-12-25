@@ -28,9 +28,18 @@ self.addEventListener("push", (event) => {
         : dose
           ? [{ action: "taken", title: "Taken" }]
           : [],
-      // key, sentAt, dose ids/date and overrun let the app close it once it's dealt with
-      // (isResolved in src/data/notifications.ts).
-      data: { url: data.url || "/", key: data.key, sentAt: data.sentAt, water, dose, overrun: data.overrun },
+      // key, sentAt, dose ids/date, overrun, deadlines and rest let the app close it once it's
+      // dealt with (isResolved in src/data/notifications.ts).
+      data: {
+        url: data.url || "/",
+        key: data.key,
+        sentAt: data.sentAt,
+        water,
+        dose,
+        overrun: data.overrun,
+        deadlines: data.deadlines,
+        rest: data.rest,
+      },
     }),
   );
 });
@@ -53,6 +62,7 @@ function closeTakenDoses(dose) {
   return closeWhere(
     (d) =>
       !!d.dose &&
+      !d.rest && // it also lists an appointment
       d.dose.date === dose.date &&
       Array.isArray(d.dose.ids) &&
       d.dose.ids.length > 0 &&
@@ -69,8 +79,16 @@ function openApp(url) {
 }
 
 self.addEventListener("notificationclick", (event) => {
+  const { title, tag } = event.notification;
+  const { url = "/", key, sentAt, water, dose, rest } = event.notification.data || {};
+
+  // The summary card (ADR 0021; CARD_TAG in src/data/card.ts) opens the app and stays:
+  // the app keeps it up to date while it's showing. Swiping removes it.
+  if (tag === "cadence-card") {
+    event.waitUntil(openApp(url));
+    return;
+  }
   event.notification.close();
-  const { url = "/", water, dose } = event.notification.data || {};
 
   // Medication "Taken": record it on the server, without opening the app.
   if (dose && event.action === "taken") {
@@ -83,6 +101,18 @@ self.addEventListener("notificationclick", (event) => {
         .then((res) => {
           if (!res.ok) throw new Error(String(res.status));
           return closeTakenDoses(dose);
+        })
+        .then(() => {
+          // The evening check also listed an appointment: keep that part, silently.
+          if (!rest) return;
+          return self.registration.showNotification(title, {
+            body: rest,
+            icon: "/icon-192.png",
+            badge: "/icon-192.png",
+            tag,
+            silent: true,
+            data: { url, key, sentAt },
+          });
         })
         // Offline or failed: open the app so it can be ticked there.
         .catch(() => openApp("/?meds=open")),

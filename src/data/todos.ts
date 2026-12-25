@@ -1,12 +1,12 @@
 import type { ISODate } from "@/domain/types";
-import { parseClock } from "@/engine/time";
 import type { AppState } from "./state";
 
 /**
  * Dated to-dos (ADR 0011): one-off things for a given day, like "call the
  * nutritionist to reschedule" on Monday. Not planned work (that's steps):
  * no estimate, no energy window. Shown on that day's panel, overdue until
- * done; a time makes them push-remind at that time.
+ * done; a time makes them push-remind at that time, and untimed ones are
+ * counted on the summary card (ADR 0021).
  */
 
 export interface Todo {
@@ -71,13 +71,6 @@ export function todoBuckets(state: AppState, today: ISODate, until: ISODate) {
   };
 }
 
-/**
- * When the day's untimed to-dos are announced: the start of the first focus
- * window (when work starts), else 10:00. Minutes after midnight.
- */
-export function todoDigestMinutes(state: AppState): number {
-  const starts = state.settings.windows
-    .filter((w) => w.allowed.includes("heavy") || w.allowed.includes("medium"))
-    .map((w) => parseClock(w.start));
-  return starts.length ? Math.min(...starts) : 600;
-}
+/** Open to-dos without a time that are due: today's and overdue ones. */
+export const untimedDue = (state: AppState, today: ISODate): Todo[] =>
+  (state.todos ?? []).filter((t) => !t.done && !t.time && t.date <= today);

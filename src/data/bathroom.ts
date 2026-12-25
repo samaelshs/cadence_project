@@ -21,7 +21,7 @@ const DEFAULT_STEPS: { id: string; title: string; optional?: true }[] = [
   { id: "bathroom-deodorant", title: "Deodorant" },
 ];
 
-/** The "Set up" button: every day, no times, so no reminders. */
+/** The "Set up" button: every day, no times. */
 export function setUpBathroom(state: AppState, today: ISODate): Extract<Action, { type: "setUpGroup" }> {
   const first = nextOrder(state);
   return {

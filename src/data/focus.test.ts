@@ -50,9 +50,12 @@ describe("focus peaks timed from Concerta", () => {
     const s = take(concerta(initState(seed)), "11:00");
     const r = rank(toDispatchInput(s, { instant: at("11:20"), today: day, minutes: parseClock("11:20") }));
     expect(r.now).toBeUndefined();
-    // Not quiet hours: the routine nudge (water 08:00 is long past its give-up, so use a fresh one).
-    const s2 = reduce(s, { type: "upsertMyRoutine", routine: { id: "x", title: "Breakfast", order: 9, time: "11:00" } });
-    expect(dueReminders(s2, at("11:20"), new Set()).map((x) => x.key)).toContain(`routine:x:${day}`);
+    // Not quiet hours: a timed to-do still goes out.
+    const s2 = reduce(s, {
+      type: "upsertTodo",
+      todo: { id: "x", title: "Breakfast", date: day, time: "11:15", done: false },
+    });
+    expect(dueReminders(s2, at("11:20"), new Set()).map((x) => x.key)).toContain(`todo:x:${day}T11:15`);
   });
 
   it("screens off is soft: a short overrun ends at screens off, a long one pushes it", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import example from "../../seed/example.json";
 import type { Seed } from "@/domain/types";
 import { localToISO } from "./appointments";
+import { buildCard } from "./card";
 import { dueDoses, lastTaken, medsForDay, trackedOn, type Medication } from "./meds";
 import { dueReminders } from "./reminders";
 import { initState, reduce, type AppState } from "./state";
@@ -21,9 +22,9 @@ const take = (s: AppState, ids: string[], date: string, when: string | null) =>
 
 function world() {
   let s = initState(seed);
-  s = add(s, med("ladose", { name: "Ladose", time: "11:30" }));
-  s = add(s, med("omega", { name: "Omega-3", dose: "1 capsule", time: "11:30" }));
-  s = add(s, med("mj", { name: "Mounjaro", time: "10:00", days: [1] }));
+  s = add(s, med("ladose", { name: "Ladose", time: "11:30", strict: true }));
+  s = add(s, med("omega", { name: "Omega-3", dose: "1 capsule", time: "11:30", strict: true }));
+  s = add(s, med("mj", { name: "Mounjaro", time: "10:00", days: [1], strict: true }));
   s = add(s, med("vitd", { name: "Vitamin D", optional: true }));
   return s;
 }
@@ -35,6 +36,7 @@ describe("medication", () => {
     expect(add(s, med("x", { time: "7:00" }))).toBe(s);
     expect(add(s, med("x", { days: [] }))).toBe(s);
     expect(add(s, med("x", { repeatMinutes: 5 }))).toBe(s);
+    expect(add(s, med("x", { strict: true }))).toBe(s); // on time, but no time given
     // All seven days means "every day".
     expect(add(s, med("x", { days: [0, 1, 2, 3, 4, 5, 6] })).medications?.[0].days).toBeUndefined();
   });
@@ -102,18 +104,13 @@ describe("medication", () => {
     );
   });
 
-  it("announces a weekly dose the evening before; optional ones never remind", () => {
+  it("mentions a weekly dose on the card the day before; optional ones never remind", () => {
     const s = world();
-    const sun = dueReminders(s, at("2026-12-13", "19:10"), new Set());
-    expect(sun.find((r) => r.key === `med-eve:mj:${MON}`)).toMatchObject({
-      title: "Tomorrow: Mounjaro",
-      body: "at 10:00.",
-    });
-    expect(
-      dueReminders(s, at("2026-12-14", "19:10"), new Set()).some((r) => r.key.startsWith("med-eve")),
-    ).toBe(false);
-    expect(dueReminders(s, at(MON, "15:00"), new Set()).some((r) => r.title.includes("Vitamin D"))).toBe(
-      false,
-    );
+    expect(buildCard(s, at("2026-12-13", "10:00"))?.body).toContain("Mounjaro tomorrow");
+    expect(buildCard(s, at(MON, "10:00"))?.body).not.toContain("tomorrow");
+    for (const hm of ["15:00", "20:00"])
+      expect(dueReminders(s, at(MON, hm), new Set()).some((r) => /Vitamin D/.test(r.title + r.body))).toBe(
+        false,
+      );
   });
 });

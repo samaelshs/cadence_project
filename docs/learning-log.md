@@ -405,3 +405,22 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 3. **Move rules out of components**: a rule inside JSX can only be checked by eye. As a pure function it takes a few lines of test per case.
 4. **Test the agreement, not only the values**: looping over every pair of statuses and comparing tile with header found the paused case that single examples miss.
 5. **A weight is not a measurement**: the same number of hours can say how much something counts or how long it took. Label which one is shown.
+
+## 2026-12-25 — One summary card, fewer pings
+
+**Built**
+- A silent summary card that updates in place, and a short list of time-critical pings with one sound per tick at most (`src/data/card.ts`, `src/data/reminders.ts`, [ADR 0021](decisions/0021-summary-card.md)); 25 more tests.
+- "Must be taken on time" for medication, a combined deadline ping and a 20:00 evening check.
+
+**Fixed**
+- The limit of three per tick didn't reduce notifications, it spread them over the next ticks.
+- Peak 1 was announced at its assumed time even when the focus dose wasn't logged.
+
+**Concepts to learn**
+1. **Status and events are different**: an event ("leave now") is worth interrupting for once. Status ("3 to-dos") is worth seeing when you look. Sending status as events is what makes a pile.
+2. **A rate limit without dropping is a queue**: it changes when things arrive, not how many.
+3. **Send on change, not on a schedule**: hashing the content and comparing it with the last hash makes a 15-minute job quiet. It only works if the content has nothing that moves by itself, like "42 min left".
+4. **"Already sent" and "sent last" are different questions**: a set of sent keys is right for one-time reminders, but would never send A again after A, B. The card needs only the latest.
+5. **Order writes for the failure in between**: the new row is written before the old one is deleted, and the newest wins. If the second step fails, the answer is still right.
+6. **Stale data can overwrite fresh data**: a device that just opened may know less than the server, so it refreshes the card only after its state has changed.
+7. **Simulate the day, not only the rule**: each rule was fine alone; the overload only showed when all of them ran over the same hour.

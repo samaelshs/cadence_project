@@ -1,6 +1,6 @@
 # ADR 0004 — Reminders: server tick, same rules as the app, web push
 
-**Date:** 2026-12-13 · **Status:** accepted
+**Date:** 2026-12-13 · **Status:** accepted; partly superseded by [ADR 0021](0021-summary-card.md) (the rules in point 2, including the limit of 3 per tick)
 
 ## Context
 

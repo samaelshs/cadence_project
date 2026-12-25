@@ -1,6 +1,6 @@
 # ADR 0009 — Appointments: check offered slots in Cadence, one tap into Google Calendar
 
-**Date:** 2026-12-13 · **Status:** accepted
+**Date:** 2026-12-13 · **Status:** accepted; partly superseded by [ADR 0021](0021-summary-card.md) (the evening-before reminder in point 5 is now in the 20:00 evening check)
 
 ## Context
 

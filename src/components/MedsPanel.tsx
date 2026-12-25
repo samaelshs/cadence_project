@@ -6,6 +6,7 @@ import type { AppState } from "@/data/state";
 import { dispatch } from "@/data/store";
 import {
   MED_DEFAULTS,
+  isTimeCritical,
   lastTaken,
   medsForDay,
   trackedOn,
@@ -109,8 +110,8 @@ export function MedsPanel({
 
       {meds.length === 0 && (
         <p className="text-sm text-zinc-500">
-          Add what you take and when. Unlike the checklist, a dose reminds you again until you mark it taken,
-          and the time you took it is kept.
+          Add what you take and when. The time you took each dose is kept, and any not logged by 20:00 are in the
+          evening check. Mark a dose &ldquo;must be taken on time&rdquo; to be reminded at its time.
         </p>
       )}
       {meds.length > 0 && day.items.length === 0 && (
@@ -308,8 +309,10 @@ function schedule(m: Medication): string {
           .map((d) => DAYS[d])
           .join(", ");
   if (m.optional) return `${days}${m.time ? ` around ${m.time}` : ""}, optional`;
-  if (!m.time) return `${days}, no reminder`;
-  return `${days} at ${m.time}, reminds every ${m.repeatMinutes ?? MED_DEFAULTS.repeatMinutes} min until taken`;
+  const at = `${days}${m.time ? ` at ${m.time}` : ""}`;
+  if (m.focusAnchor) return `${at}, reminds until taken`;
+  if (!isTimeCritical(m)) return `${at}, evening check at 20:00`;
+  return `${at}, reminds every ${m.repeatMinutes ?? MED_DEFAULTS.repeatMinutes} min until taken`;
 }
 
 function weekLabel(state: AppState, m: Medication, week: ISODate[]): string {
@@ -326,6 +329,9 @@ function MedForm({ med, today, onDone }: { med?: Medication; today: ISODate; onD
   const days = m.days ?? [0, 1, 2, 3, 4, 5, 6];
   const candidate: Medication = { ...m, time: m.time || undefined };
   const errors = validateMedication(candidate);
+  // The focus medication has its own nudges, and an optional one none.
+  const canBeStrict = !m.optional && !m.focusAnchor;
+  const strict = canBeStrict && !!m.strict;
   const set = (patch: Partial<Medication>) => setM((prev) => ({ ...prev, ...patch }));
   const toggleDay = (d: number) =>
     setM((prev) => {
@@ -391,6 +397,18 @@ function MedForm({ med, today, onDone }: { med?: Medication; today: ISODate; onD
         Optional: log it when I take it, never remind or count it as missed
       </label>
 
+      {canBeStrict && (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={strict}
+            onChange={(e) => set({ strict: e.target.checked || undefined })}
+            className="h-4 w-4 shrink-0"
+          />
+          Must be taken on time
+        </label>
+      )}
+
       <div className="grid grid-cols-3 gap-2">
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
           Time{m.optional ? " (optional)" : ""}
@@ -401,7 +419,7 @@ function MedForm({ med, today, onDone }: { med?: Medication; today: ISODate; onD
             onChange={(e) => set({ time: e.target.value })}
           />
         </label>
-        {!m.optional && (
+        {strict && (
           <>
             <label className="flex flex-col gap-1 text-xs text-zinc-400">
               Remind every
@@ -434,14 +452,14 @@ function MedForm({ med, today, onDone }: { med?: Medication; today: ISODate; onD
           </>
         )}
       </div>
-      {!m.optional && !m.time && (
+      {canBeStrict && (
         <p className="text-[11px] text-zinc-500">
-          Without a time it shows on the list but never reminds you.
-        </p>
-      )}
-      {!m.optional && m.days?.length === 1 && m.time && (
-        <p className="text-[11px] text-zinc-500">
-          Weekly: you also get a reminder at 19:00 the evening before.
+          {strict
+            ? m.time
+              ? "You get a reminder at this time, and again until you mark it taken."
+              : "Set the time to be reminded at."
+            : "No reminder at its time: it's counted on the summary notification, and in the evening check at 20:00 if it isn't logged."}
+          {m.days?.length === 1 && " Weekly: the summary notification also mentions it the day before."}
         </p>
       )}
 

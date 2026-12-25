@@ -122,12 +122,12 @@ describe("appointment reminders", () => {
   const s = withAppt(base(), appt("a1", D, "17:30"));
   const keys = (local: string, date = D) => dueReminders(s, at(date, local), new Set()).map((r) => r.key);
 
-  it("the evening before, with the prep list", () => {
-    const r = dueReminders(s, at("2026-12-13", "19:05"), new Set()).find((x) => x.key.startsWith("appt-eve"));
-    expect(r?.title).toBe("Tomorrow 17:30: Dr. Test");
-    expect(r?.body).toContain("Leave by 17:10");
+  it("the evening check the day before, with when to leave and the open prep", () => {
+    const r = dueReminders(s, at("2026-12-13", "20:00"), new Set()).find((x) => x.key.startsWith("evening"));
+    expect(r?.body).toContain("Tomorrow 17:30: Dr. Test. Leave by 17:10.");
     expect(r?.body).toContain("bring bloodwork results");
-    expect(keys("18:00", "2026-12-13").some((k) => k.startsWith("appt-eve"))).toBe(false);
+    expect(r?.dose).toBeUndefined(); // no medication listed: no Taken button
+    expect(keys("19:45", "2026-12-13").some((k) => k.startsWith("evening"))).toBe(false);
   });
 
   it("when it's time to leave (up to 30 min early), urgent", () => {

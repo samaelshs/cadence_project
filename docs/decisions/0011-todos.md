@@ -1,6 +1,6 @@
 # ADR 0011 — Dated to-dos, separate from planned work
 
-**Date:** 2026-12-13 · **Status:** accepted
+**Date:** 2026-12-13 · **Status:** accepted; partly superseded by [ADR 0021](0021-summary-card.md) (the digest in point 3: untimed to-dos are counted on the summary card)
 
 ## Context
 

@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import example from "../../seed/example.json";
 import type { Seed } from "@/domain/types";
 import { localToISO } from "./appointments";
+import { buildCard } from "./card";
 import { captureContext, toProposals } from "./capture";
 import { dueReminders } from "./reminders";
 import { initState, reduce, type AppState } from "./state";
-import { todoBuckets, todoDigestMinutes, type Todo } from "./todos";
+import { todoBuckets, type Todo } from "./todos";
 
 // Example seed: Athens, first focus window starts 10:00. 2026-12-14 is a Monday.
 const seed = example as Seed;
@@ -50,23 +51,18 @@ describe("to-dos", () => {
     expect(b.doneToday).toBe(1);
   });
 
-  it("reminds timed ones at their time, and untimed ones in one digest when work starts", () => {
+  it("reminds timed ones at their time; untimed ones are only counted on the card", () => {
     let s = initState(seed);
     s = add(s, todo("call", "2026-12-14", { time: "15:00", title: "Call nutritionist" }));
     s = add(s, todo("rent", "2026-12-14", { title: "Pay rent" }));
     s = add(s, todo("old", "2026-12-12", { title: "Return book" }));
-    expect(todoDigestMinutes(s)).toBe(600);
-    const keys = (hm: string) => dueReminders(s, at("2026-12-14", hm), new Set()).map((r) => r.key);
-    expect(keys("09:50").some((k) => k.startsWith("todo"))).toBe(false);
-    const digest = dueReminders(s, at("2026-12-14", "10:05"), new Set()).find(
-      (r) => r.key === "todos:2026-12-14",
-    );
-    expect(digest).toMatchObject({ title: "2 to-dos today", body: "Pay rent · Return book (1 overdue)" });
-    const call = dueReminders(s, at("2026-12-14", "15:00"), new Set()).find((r) =>
-      r.key.startsWith("todo:call"),
-    );
-    expect(call).toMatchObject({ title: "To-do: Call nutritionist", urgent: true });
-    expect(keys("16:30").some((k) => k.startsWith("todo:call"))).toBe(false);
+    s = add(s, todo("next", "2026-12-15"));
+    const todos = (hm: string) =>
+      dueReminders(s, at("2026-12-14", hm), new Set()).filter((r) => r.key.startsWith("todo"));
+    expect(todos("10:05")).toEqual([]);
+    expect(todos("15:00")).toMatchObject([{ title: "To-do: Call nutritionist", urgent: true }]);
+    expect(todos("16:30")).toEqual([]);
+    expect(buildCard(s, at("2026-12-14", "10:05"))?.body).toContain("2 to-dos");
   });
 });
 
