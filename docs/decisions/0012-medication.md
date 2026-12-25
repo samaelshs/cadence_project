@@ -1,6 +1,6 @@
 # ADR 0012 — Medication, separate from the checklist
 
-**Date:** 2026-12-14 · **Status:** accepted
+**Date:** 2026-12-14 · **Status:** accepted; partly superseded by [ADR 0021](0021-summary-card.md) (point 3 now applies only to medication marked "must be taken on time"; point 5: weekly doses are announced on the summary card)
 
 ## Context
 

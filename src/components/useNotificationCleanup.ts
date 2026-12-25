@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { buildCard, CARD_TAG } from "@/data/card";
 import { isResolved } from "@/data/notifications";
 import type { AppState } from "@/data/state";
 
@@ -33,15 +34,52 @@ export async function closeResolved(state: AppState): Promise<number> {
 }
 
 /**
+ * Rewrite the summary card (ADR 0021) with this device's state, silently, if
+ * it's showing and out of date. Never brings back a card that was swiped
+ * away: the server's next change does. Never throws.
+ */
+export async function refreshCard(state: AppState): Promise<boolean> {
+  try {
+    // Example data (signed out) says nothing about the account the card is for.
+    if (state.seedSource === "example") return false;
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg || typeof reg.getNotifications !== "function") return false;
+    const [shown] = await reg.getNotifications({ tag: CARD_TAG });
+    const card = shown && buildCard(state, new Date().toISOString());
+    if (!card || (shown.title === card.title && shown.body === card.body)) return false;
+    await reg.showNotification(card.title, {
+      body: card.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: CARD_TAG,
+      silent: true,
+      data: { url: "/" },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Run `closeResolved` when the app starts, after every state change
- * (debounced) and whenever the page becomes visible again.
+ * (debounced) and whenever the page becomes visible again. The card is
+ * refreshed only after a change: the state loaded at start may be older than
+ * the one the server built the card from.
  */
 export function useNotificationCleanup(state: AppState | null) {
   const latest = useRef(state);
+  const first = useRef<AppState | null>(null);
   useEffect(() => {
     latest.current = state;
     if (!state) return;
-    const t = setTimeout(() => void closeResolved(state), DEBOUNCE_MS);
+    first.current ??= state;
+    const changed = state !== first.current;
+    const t = setTimeout(() => {
+      void closeResolved(state);
+      if (changed) void refreshCard(state);
+    }, DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [state]);
 

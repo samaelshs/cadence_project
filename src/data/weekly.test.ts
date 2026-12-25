@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import example from "../../seed/example.json";
 import type { Seed } from "@/domain/types";
+import { buildCard } from "./card";
 import { dueReminders } from "./reminders";
 import { initState, mergeSeed, reduce, type AppState } from "./state";
 import { mondayOf, weeklyReview } from "./weekly";
@@ -76,16 +77,16 @@ describe("weekly review", () => {
   });
 });
 
-describe("weekly review notification", () => {
-  const keys = (date: string, local: string, sent: string[] = []) =>
-    dueReminders(initState(seed), at(date, local), new Set(sent));
+describe("weekly review on the summary card", () => {
+  const body = (date: string, local: string) => buildCard(initState(seed), at(date, local))!.body;
 
-  it("goes out once on Sunday from 16:00 and opens the review", () => {
-    const r = keys(SUN, "16:10").find((x) => x.key === "weekly:2026-12-14");
-    expect(r?.url).toBe("/?review=week");
-    expect(keys(SUN, "15:50").some((x) => x.key.startsWith("weekly:"))).toBe(false);
-    expect(keys("2026-12-19", "16:10").some((x) => x.key.startsWith("weekly:"))).toBe(false);
-    expect(keys(SUN, "17:00", ["weekly:2026-12-14"]).some((x) => x.key.startsWith("weekly:"))).toBe(false);
+  it("shows on Sunday from 16:00, without a notification of its own", () => {
+    expect(body(SUN, "16:00")).toContain("weekly review ready");
+    expect(body(SUN, "15:45")).not.toContain("weekly review");
+    expect(body("2026-12-19", "16:00")).not.toContain("weekly review");
+    expect(dueReminders(initState(seed), at(SUN, "16:10"), new Set()).some((r) => /review/.test(r.title))).toBe(
+      false,
+    );
   });
 });
 

@@ -47,6 +47,10 @@ export interface PushPayload {
   dose?: { token: string; ids: string[]; date: string };
   /** Block overrun: the block it's about. */
   overrun?: { startedAt: string };
+  /** Deadlines: the obligations it's about. */
+  deadlines?: { ids: string[] };
+  /** What is left to say once its doses are logged; it then stays open (see Reminder.rest). */
+  rest?: string;
 }
 
 /**

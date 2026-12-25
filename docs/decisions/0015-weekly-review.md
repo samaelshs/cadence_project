@@ -1,6 +1,6 @@
 # ADR 0015 — Weekly review
 
-**Date:** 2026-12-18 · **Status:** accepted; partly superseded by [ADR 0020](0020-progress-by-parts.md) (point 3, steps without a date)
+**Date:** 2026-12-18 · **Status:** accepted; partly superseded by [ADR 0020](0020-progress-by-parts.md) (point 3, steps without a date) and [ADR 0021](0021-summary-card.md) (point 4: "weekly review ready" on the summary card, no notification of its own)
 
 ## Context
 

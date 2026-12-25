@@ -98,6 +98,35 @@ describe("block overrun notifications", () => {
   });
 });
 
+describe("combined notifications", () => {
+  const evening = { key: `evening:${D}`, sentAt: at(D, "20:00"), dose: { ids: ["concerta", "omega"], date: D } };
+
+  it("the evening check closes once its doses are logged, unless it lists an appointment", () => {
+    const done = take(withMeds(), ["concerta", "omega"]);
+    expect(isResolved(evening, withMeds())).toBe(false);
+    expect(isResolved(evening, done)).toBe(true);
+    expect(isResolved({ ...evening, rest: "Tomorrow 10:00: Dr. Test." }, done)).toBe(false);
+    expect(isResolved({ key: evening.key, sentAt: evening.sentAt }, done)).toBe(false); // appointments only
+  });
+
+  it("deadlines close once every obligation is finished or not active", () => {
+    const n = { key: `deadlines:${D}`, deadlines: { ids: ["web-app", "algo-guide"] } };
+    const set = (s: AppState, ids: string[]) => ({
+      ...s,
+      obligations: s.obligations.map((o) => (ids.includes(o.id) ? { ...o, status: "done" as const } : o)),
+    });
+    const s = initState(seed);
+    expect(isResolved(n, set(s, ["web-app"]))).toBe(false);
+    expect(isResolved(n, set(s, ["web-app", "algo-guide"]))).toBe(true);
+    expect(isResolved({ deadlines: { ids: ["unknown"] } }, s)).toBe(false);
+    expect(isResolved({ deadlines: { ids: [] } }, s)).toBe(false);
+  });
+
+  it("the summary card is never closed", () => {
+    expect(isResolved({ url: "/", sentAt: at(D, "10:00") }, take(withMeds(), ["concerta", "omega"]))).toBe(false);
+  });
+});
+
 describe("other notifications", () => {
   it("are never resolved: unknown kinds, missing or odd data", () => {
     const s = initState(seed);

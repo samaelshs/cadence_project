@@ -1,3 +1,4 @@
+import { isOpen, projectObligations } from "@/engine/progress";
 import type { AppState } from "./state";
 
 /**
@@ -15,6 +16,9 @@ export interface NotificationData {
   water?: { key?: string };
   dose?: { ids?: string[]; date?: string };
   overrun?: { startedAt?: string };
+  deadlines?: { ids?: string[] };
+  /** It says more than its doses (tomorrow's appointments), so logging them doesn't close it. */
+  rest?: string;
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
@@ -24,7 +28,7 @@ const isTime = (x: unknown): x is string => isString(x) && !Number.isNaN(Date.pa
 /** True only when the thing the notification is about has been done. */
 export function isResolved(data: unknown, state: AppState): boolean {
   if (!isObject(data)) return false;
-  const { water, dose, overrun, sentAt } = data as NotificationData;
+  const { water, dose, overrun, deadlines, rest, sentAt } = data as NotificationData;
 
   // Hydration: any glass or skip logged after the nudge was sent.
   if (isObject(water)) {
@@ -33,8 +37,9 @@ export function isResolved(data: unknown, state: AppState): boolean {
     return (state.waterLog ?? []).some((e) => Date.parse(e.at) > sent);
   }
 
-  // Medication (timed or focus): every dose it covers is logged as taken for its date.
+  // Medication (timed, focus or the evening check): every dose it covers is logged as taken for its date.
   if (isObject(dose)) {
+    if (isString(rest)) return false; // the evening check also lists an appointment
     const { ids, date } = dose;
     if (!isString(date) || !Array.isArray(ids) || ids.length === 0 || !ids.every(isString)) return false;
     const taken = state.doseLog?.[date] ?? {};
@@ -47,5 +52,20 @@ export function isResolved(data: unknown, state: AppState): boolean {
     return !state.active || state.active.startedAt !== overrun.startedAt;
   }
 
+  // Deadlines: every obligation it lists is finished or no longer active. One
+  // that isn't in the state at all proves nothing, so it stays open.
+  if (isObject(deadlines)) {
+    const { ids } = deadlines;
+    if (!Array.isArray(ids) || ids.length === 0) return false;
+    const known = new Map(
+      projectObligations(state.obligations, state.steps, state.sessions).map((o) => [o.id, o]),
+    );
+    return ids.every((id) => {
+      const o = known.get(id);
+      return !!o && !isOpen(o);
+    });
+  }
+
+  // Everything else stays, the summary card included: it's refreshed, never closed.
   return false;
 }

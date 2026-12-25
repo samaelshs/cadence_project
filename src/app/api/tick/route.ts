@@ -1,5 +1,7 @@
+import { buildCard, CARD_TAG } from "@/data/card";
 import { dueReminders } from "@/data/reminders";
 import type { AppState } from "@/data/state";
+import { cardChange } from "@/server/card";
 import { adminClient, bearerMatches, sendToUser } from "@/server/push";
 import { refreshCalendar, usersDueForRefresh } from "@/server/calendar";
 import { signDoseToken, signWaterToken } from "@/server/water";
@@ -11,9 +13,9 @@ export const maxDuration = 60;
 
 /**
  * Called every 15 minutes by Supabase (pg_cron + pg_net, see
- * supabase/schedule.sql). For each user: work out which reminders are due
- * with the same rules the app uses, send them, and log them so each
- * fires once.
+ * supabase/schedule.sql). For each user: send the summary card if its text
+ * changed, then the reminders that are due, by the same rules the app uses,
+ * and log them so each fires once.
  */
 export async function POST(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -45,8 +47,24 @@ async function tick() {
   const ran: { user_id: string; ran_at: string; sent: number }[] = [];
   for (const doc of docs ?? []) {
     let userSent = 0;
-    const { data: log } = await sb.from("reminder_log").select("key").eq("user_id", doc.user_id);
-    const due = dueReminders(doc.state as AppState, instant, new Set((log ?? []).map((l) => l.key)));
+    const { data: log } = await sb.from("reminder_log").select("key, sent_at").eq("user_id", doc.user_id);
+    const state = doc.state as AppState;
+    const due = dueReminders(state, instant, new Set((log ?? []).map((l) => l.key)));
+
+    // The summary card first (ADR 0021): silent, and only when its text changed.
+    const card = buildCard(state, instant);
+    const change = cardChange(card, log ?? []);
+    if (card && change) {
+      const result = await sendToUser(sb, doc.user_id, { ...card, sentAt: instant, tag: CARD_TAG, silent: true });
+      // Not delivered anywhere: not logged, so the next tick tries again.
+      if (result.sent > 0) {
+        await sb.from("reminder_log").upsert({ user_id: doc.user_id, key: change.key, sent_at: instant });
+        if (change.old.length)
+          await sb.from("reminder_log").delete().eq("user_id", doc.user_id).in("key", change.old);
+        sent += result.sent;
+        userSent += result.sent;
+      }
+    }
 
     for (const r of due) {
       const result = await sendToUser(sb, doc.user_id, {
@@ -69,6 +87,8 @@ async function tick() {
           date: r.dose.date,
         },
         overrun: r.overrun,
+        deadlines: r.deadlines,
+        rest: r.rest,
       });
       if (result.devices === 0) break; // nobody to tell: don't log, try again later
       await sb.from("reminder_log").insert({ user_id: doc.user_id, key: r.key });

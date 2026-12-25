@@ -177,8 +177,8 @@ export function TodosPanel({ state, today }: { state: AppState; today: ISODate }
             ))}
           </div>
           <p className="basis-full text-[11px] text-zinc-500">
-            No time needed: it&apos;s a reminder for that day. With a time, you get a reminder then. Without, it&apos;s in one reminder when your first focus
-            window starts.
+            No time needed: it&apos;s a reminder for that day. With a time, you get a reminder then. Without, it&apos;s counted on
+            the summary notification until it&apos;s done.
           </p>
         </form>
       )}

@@ -134,12 +134,12 @@ describe("checklist", () => {
     expect(checklistFor(s, today).map((r) => r.id)).toEqual(["r1", "r2"]);
   });
 
-  it("app items with a time get the routine nudge", () => {
+  it("items with a time send nothing", () => {
     const s = reduce(initState(seed), {
       type: "upsertMyRoutine",
       routine: { id: "m3", title: "Feed the cat", order: 9, time: "09:00", date: today },
     });
-    expect(dueReminders(s, at("09:20"), new Set()).map((r) => r.key)).toContain("routine:m3:2026-12-14");
+    expect(dueReminders(s, at("09:20"), new Set()).filter((r) => !r.water)).toEqual([]);
   });
 });
 

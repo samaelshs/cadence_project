@@ -106,6 +106,9 @@ export const trackComplete = (obligations: ProjectedObligation[]): boolean =>
   obligations.length > 0 &&
   obligations.every((o) => o.status === "done" || o.status === "dropped" || o.completion >= 1);
 
+/** Still to be done: active (not paused) and not complete. */
+export const isOpen = (o: ProjectedObligation): boolean => o.status === "active" && o.completion < 1;
+
 /** Projected hours still to do; none once it's done or dropped. */
 export const hoursLeft = (o: ProjectedObligation): number =>
   o.status === "done" || o.status === "dropped" ? 0 : remainingHours(o);

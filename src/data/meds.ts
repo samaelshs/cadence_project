@@ -4,9 +4,10 @@ import type { AppState } from "./state";
 
 /**
  * Medication (ADR 0012): like a checklist item, but a missed dose matters
- * and so does a double one. A dose nags until it's marked taken, every
- * `repeatMinutes`, until `untilMinutes` after its time; optional ones are
- * only logged. The log keeps when each dose was taken ("did I already?").
+ * and so does a double one. A strict dose nags until it's marked taken, every
+ * `repeatMinutes`, until `untilMinutes` after its time; the others are on the
+ * summary card and in the evening check (ADR 0021); optional ones are only
+ * logged. The log keeps when each dose was taken ("did I already?").
  * App-owned: added and edited in the app, never in the seed.
  */
 
@@ -15,15 +16,17 @@ export interface Medication {
   name: string;
   /** e.g. "1 capsule", "2.5 mg" */
   dose?: string;
-  /** Target time "HH:MM". Without one it shows on the list but never nags. */
+  /** Target time "HH:MM". Only a strict dose is reminded at it. */
   time?: string;
   /** Weekdays (0 = Sunday). Every day if omitted. */
   days?: number[];
   /** Taken when needed or when remembered: logged, never nagged, never "missed". */
   optional?: boolean;
-  /** Re-remind this often while not taken. Default 60. */
+  /** "Must be taken on time": reminded at its time and again until taken. Needs a time. */
+  strict?: boolean;
+  /** Strict only: re-remind this often while not taken. Default 60. */
   repeatMinutes?: number;
-  /** Stop reminding this long after the time. Default 360 (6 h). */
+  /** Strict only: stop reminding this long after the time. Default 360 (6 h). */
   untilMinutes?: number;
   notes?: string;
   archived?: boolean;
@@ -48,6 +51,7 @@ export function validateMedication(m: Medication): string[] {
   if (!m.name.trim()) e.push("Name is required");
   if (m.name.length > 120) e.push("Keep the name under 120 characters");
   if (m.time !== undefined && !isTime(m.time)) e.push("Time must be HH:MM");
+  if (m.strict && !m.optional && !m.focusAnchor && !m.time) e.push("Must be taken on time: set the time");
   if (m.days && (!m.days.length || m.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)))
     e.push("Pick at least one day");
   if (m.repeatMinutes !== undefined && !(m.repeatMinutes >= 15 && m.repeatMinutes <= 240))
@@ -113,6 +117,22 @@ export function setDoses(state: AppState, ids: string[], date: ISODate, at: stri
 export const scheduledOn = (m: Medication, date: ISODate) =>
   !m.archived && (!m.days || m.days.includes(weekday(date)));
 
+/**
+ * Reminded at its own time: marked strict, or the focus medication (which has
+ * its own nudges). The rest wait for the evening check.
+ */
+export const isTimeCritical = (m: Medication) => !m.optional && (!!m.focusAnchor || (!!m.strict && !!m.time));
+
+/** Required doses scheduled on that day and not logged yet, in time order. */
+export const dosesLeft = (state: AppState, date: ISODate): Medication[] =>
+  medsForDay(state, date)
+    .items.filter((x) => !x.med.optional && !x.takenAt)
+    .map((x) => x.med);
+
+/** Required doses taken on one weekday only (e.g. an injection) and scheduled on that day. */
+export const weeklyDosesOn = (state: AppState, date: ISODate): Medication[] =>
+  (state.medications ?? []).filter((m) => !m.optional && m.days?.length === 1 && scheduledOn(m, date));
+
 /** Scheduled on that day and already being tracked then. */
 export const trackedOn = (m: Medication, date: ISODate) =>
   scheduledOn(m, date) && (!m.since || date >= m.since);
@@ -144,8 +164,7 @@ export function lastTaken(state: AppState, id: string): string | undefined {
 }
 
 /**
- * Doses due for a reminder now: required, scheduled today, with a time,
- * not taken, and inside [time, time + until). Grouped by time, so pills
+ * Strict doses due for a reminder now: scheduled today, with a time, not taken, and inside [time, time + until). Grouped by time, so pills
  * taken together come as one notification. `round` counts the repeats.
  */
 export function dueDoses(state: AppState, date: ISODate, minutes: number) {
@@ -153,7 +172,7 @@ export function dueDoses(state: AppState, date: ISODate, minutes: number) {
   const groups = new Map<string, { time: string; round: number; meds: Medication[] }>();
   for (const m of state.medications ?? []) {
     // The focus medication has its own nudges (focus.ts), worded for it.
-    if (m.optional || m.focusAnchor || !m.time || !scheduledOn(m, date) || log[m.id]) continue;
+    if (!isTimeCritical(m) || m.focusAnchor || !m.time || !scheduledOn(m, date) || log[m.id]) continue;
     const since = minutes - parseClock(m.time);
     if (since < 0 || since >= (m.untilMinutes ?? MED_DEFAULTS.untilMinutes)) continue;
     const round = Math.floor(since / (m.repeatMinutes ?? MED_DEFAULTS.repeatMinutes));

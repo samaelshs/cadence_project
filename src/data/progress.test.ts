@@ -66,7 +66,7 @@ describe("progress across the app", () => {
     // web-app is due 2027-01-15: 10 h over two blocks, the first one finished.
     s = work(s, "w1", T, 30, true);
     const due = dueReminders(s, at("2027-01-15", "13:00"), new Set()).find((r) =>
-      r.key.startsWith("due0:web-app"),
+      r.key.startsWith("deadlines:"),
     );
     expect(due?.body).toContain("2.7 h estimated left"); // 45 of 165 min of blocks
   });
