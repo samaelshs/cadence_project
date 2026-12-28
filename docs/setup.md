@@ -160,6 +160,34 @@ select enabled, last_plan, last_sent_at, last_error from public.phone_blocker;
 
 If the address leaks, get a new one in MacroDroid and save it under **change**.
 
+### Leave alarm
+
+Rings the phone's Clock app 10 minutes before you have to leave. It uses the same webhook address as above (steps 1 to 5), and works with app blocking off. Background: [ADR 0022](decisions/0022-leave-alarm.md). Menu names may differ between versions of MacroDroid and the Clock app.
+
+1. In MacroDroid → **Variables**, create six more **global** variables, spelled exactly:
+   - **Integer**: `leaveRingAt`, `leaveHour`, `leaveMinute`, `leaveInMinutes`, `leaveHandled`
+   - **String**: `leaveLabel`
+2. New macro **Cadence leave alarm**: trigger **Webhook (URL)** with the identifier `cadence-leave`. Its address doesn't have to be pasted anywhere: Cadence works it out from the saved one.
+3. Add an **If** around the actions with both conditions (**and**):
+   - `leaveRingAt` is **not equal** to `leaveHandled`: Cadence repeats each ring every 15 minutes, and this skips the repeats.
+   - `{system_time}` < `leaveRingAt`: without it, a late message would set an alarm for tomorrow.
+4. Inside the If, in this order:
+   - **Set alarm** in the Clock app: one-off, hour `leaveHour`, minute `leaveMinute`, name `leaveLabel`. If only a relative alarm accepts a variable, use `leaveInMinutes` minutes from now.
+   - **Set variable** `leaveHandled` to `leaveRingAt`.
+5. In the Clock app, set **snooze** to 5 minutes, and check the alarm volume.
+6. After deploying, in Cadence: **Phone blocker** → **Test alarm**, then lock the phone. It should ring about 3 minutes later, until dismissed. The test alarm is named "Leave at …" with a time 10 minutes after the ring.
+7. Tick **Ring when it's time to leave**. Appointments with travel time now ring by themselves. For anything else: **Calendar** → **Leave alarms** → tick the event.
+
+If an event is moved or renamed in Google Calendar, its tick is lost: the list says so, tick the new one. The travel time for ticked events is under **calendar settings**.
+
+Known limits:
+
+- Something added or ticked less than about 15 minutes before its ring may be missed.
+- An appointment cancelled or moved after its alarm was set (up to an hour before) still rings once at the old time.
+- Two rings less than 15 minutes apart: the second may be missed.
+- The phone needs internet at some point in the hour before the ring, not at the ring itself.
+- After a **Test alarm**, an alarm that was already set may be set a second time.
+
 ## 12. Bathroom routine: QR code or NFC tag
 
 Opens the bathroom steps at the top of Cadence. Background: [ADR 0019](decisions/0019-bathroom-routine.md).

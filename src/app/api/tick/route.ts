@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { buildCard, CARD_TAG } from "@/data/card";
 import { dueReminders } from "@/data/reminders";
 import type { AppState } from "@/data/state";
@@ -7,6 +8,7 @@ import { refreshCalendar, usersDueForRefresh } from "@/server/calendar";
 import { signDoseToken, signWaterToken } from "@/server/water";
 import { takeSnapshots } from "@/server/snapshots";
 import { syncAllBlockers } from "@/server/blocker";
+import { sendLeaveAlarms } from "@/server/leave";
 
 /** Calendar refreshes can take a few seconds per feed. */
 export const maxDuration = 60;
@@ -36,6 +38,17 @@ async function tick() {
   const instant = new Date().toISOString();
   const { data: docs, error } = await sb.from("app_state").select("user_id, rev, state");
   if (error) throw error;
+
+  // Leave alarms for the phone (ADR 0022), before anything slow. Not awaited:
+  // they run alongside the rest and `after` keeps the function alive for them,
+  // so they can't delay or fail the tick. Does nothing before migration 0007.
+  after(
+    sendLeaveAlarms(
+      sb,
+      (docs ?? []).map((d) => ({ user_id: d.user_id, state: d.state as AppState })),
+      instant,
+    ),
+  );
 
   // Forget sent reminders after two weeks (an unresolved chase re-fires then).
   await sb

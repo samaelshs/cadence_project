@@ -5,11 +5,12 @@ import { currentWindow, daysBetween, isSleep, parseClock, toLocal } from "@/engi
 const clockOf = (iso: string, tz: string) =>
   new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz }).format(Date.parse(iso));
 import { endOf } from "./appointments";
-import { busyNow } from "./calendar";
+import { busyNow, travelMinutesOf } from "./calendar";
 import { waterNudge, waterToday } from "./hydration";
 import { dosesLeft, dueDoses, isTimeCritical, scheduledOn } from "./meds";
 import { FOCUS_NUDGES_MIN, focusDay, focusDoseNudge, focusMed, liveWindows } from "./focus";
-import { scheduleGate } from "./schedule";
+import { eventsToPush } from "./leave";
+import { eventKey, scheduleGate } from "./schedule";
 import { breakDue, toDispatchInput, type AppState } from "./state";
 
 /**
@@ -59,6 +60,15 @@ const DEADLINES_AT = "11:00";
 const EVENING_CHECK_AT = "20:00";
 /** Appointments: when it's time to leave. */
 const LEAVE_EARLY_MIN = 30;
+/** Without travel time, the push still comes this long before the start. */
+const NO_TRAVEL_MIN = 15;
+
+/** When to leave, if the "time to leave" push is due at `t`: from 30 min before until 5 min after. */
+function leavePushDue(start: string, travelMinutes: number, t: number): string | undefined {
+  const leave = Date.parse(start) - (travelMinutes || NO_TRAVEL_MIN) * 60_000;
+  if (t < leave - LEAVE_EARLY_MIN * 60_000 || t > leave + 5 * 60_000) return undefined;
+  return new Date(leave).toISOString();
+}
 
 const withDose = (m: { name: string; dose?: string }) => (m.dose ? `${m.name} (${m.dose})` : m.name);
 
@@ -93,14 +103,26 @@ export function dueReminders(state: AppState, instant: string, alreadySent: Set<
 
   // 1. Time to leave for an appointment (time blindness).
   for (const { a, who, location, prep } of planned) {
-    const leave = Date.parse(a.start) - (a.travelMinutes || 15) * 60_000;
-    if (t < leave - LEAVE_EARLY_MIN * 60_000 || t > leave + 5 * 60_000) continue;
+    const leave = leavePushDue(a.start, a.travelMinutes, t);
+    if (!leave) continue;
     add({
       key: `appt-leave:${a.id}:${a.start}`,
       title: a.travelMinutes
-        ? `Leave at ${clockOf(new Date(leave).toISOString(), tz)}: ${who}`
+        ? `Leave at ${clockOf(leave, tz)}: ${who}`
         : `${who} at ${clockOf(a.start, tz)}`,
       body: `Appointment at ${clockOf(a.start, tz)}${location ? `, ${location}` : ""}.${prep.length ? ` Bring/do: ${prep.join("; ")}.` : ""}`,
+      urgent: true,
+    });
+  }
+  // The same for calendar events ticked for a leave alarm (ADR 0022).
+  const travel = travelMinutesOf(state);
+  for (const ev of eventsToPush(state, instant)) {
+    const leave = leavePushDue(ev.start, travel, t);
+    if (!leave) continue;
+    add({
+      key: `event-leave:${eventKey(ev)}`,
+      title: travel ? `Leave at ${clockOf(leave, tz)}: ${ev.title}` : `${ev.title} at ${clockOf(ev.start, tz)}`,
+      body: `Starts at ${clockOf(ev.start, tz)}.`,
       urgent: true,
     });
   }

@@ -8,6 +8,7 @@ import type { AppState } from "@/data/state";
 import { dispatch, syncNow, useSyncStatus } from "@/data/store";
 import { capacityOn } from "@/engine/time";
 import { eventKey } from "@/data/schedule";
+import { LeaveAlarms } from "./LeaveAlarms";
 
 const card = "rounded-xl border border-zinc-800 bg-zinc-900/60 p-4";
 const h3 = "mb-2 text-sm font-semibold uppercase tracking-wider text-zinc-400";
@@ -109,6 +110,7 @@ export function CalendarPanel(props: {
             : `Capacity today: ${base} h → ${props.effectiveToday} h (${Math.round(share.share * 100)}% of focus time busy, incl. travel).`}
         </p>
       )}
+      {connected && <LeaveAlarms state={state} instant={instant} />}
       {sync?.mode === "signed-in" && (
         <button
           onClick={() => setOpen(!open)}

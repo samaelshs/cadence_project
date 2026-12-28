@@ -30,6 +30,7 @@ import {
   type TallyEntry,
 } from "./tallies";
 import { addBlockPass, clearDayOff, setDayOff, type BlockPass } from "./blocker";
+import { setLeaveAlarm, setLeaveEvent } from "./leave";
 import { endBusy, scheduleGate, setEventMark, upsertBusy, type BusyBlock, type EventMark } from "./schedule";
 import { applyCantNow, type DispatchInput } from "@/engine/dispatch";
 import { projectObligations } from "@/engine/progress";
@@ -95,6 +96,10 @@ export interface AppState extends Seed {
   blockPasses?: BlockPass[];
   /** Days without peak blocking → when each was set. */
   daysOff?: Record<ISODate, ISODateTime>;
+  /** Ring the phone's alarm when it's time to leave (ADR 0022). Missing means off. */
+  leaveAlarm?: boolean;
+  /** Calendar events ticked for a leave alarm, by `eventKey`. */
+  leaveEvents?: string[];
 }
 
 export interface ActiveSession {
@@ -477,7 +482,9 @@ export type Action =
   /** Only the server records one, after the webhook accepted it (src/server/blocker.ts). */
   | { type: "addBlockPass"; pass: BlockPass }
   | { type: "setDayOff"; day: ISODate; at: ISODateTime }
-  | { type: "clearDayOff"; day: ISODate };
+  | { type: "clearDayOff"; day: ISODate }
+  | { type: "setLeaveAlarm"; on: boolean }
+  | { type: "setLeaveEvent"; key: string; on: boolean; at: ISODateTime };
 
 export function reduce(state: AppState, a: Action): AppState {
   switch (a.type) {
@@ -573,5 +580,9 @@ export function reduce(state: AppState, a: Action): AppState {
       return setDayOff(state, a.day, a.at);
     case "clearDayOff":
       return clearDayOff(state, a.day);
+    case "setLeaveAlarm":
+      return setLeaveAlarm(state, a.on);
+    case "setLeaveEvent":
+      return setLeaveEvent(state, a.key, a.on, a.at);
   }
 }

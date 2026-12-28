@@ -14,8 +14,17 @@ import {
   PASSES_PER_WEEK,
   passesLeft,
 } from "@/data/blocker";
-import { ignoreBlock, loadBlocker, saveBlocker, sendTest, useBlocker } from "@/data/blocker-client";
+import {
+  ignoreBlock,
+  loadBlocker,
+  saveBlocker,
+  sendTest,
+  sendTestAlarm,
+  useBlocker,
+} from "@/data/blocker-client";
 import { focusMed } from "@/data/focus";
+import { nextLeaveRing } from "@/data/leave";
+import { GET_READY_MINUTES } from "@/data/schedule";
 import type { AppState } from "@/data/state";
 import { dispatch, useSyncStatus } from "@/data/store";
 
@@ -270,7 +279,9 @@ export function PhoneBlocker({ state, instant }: { state: AppState; instant: ISO
             </>
           )}
 
-          <p className="text-xs text-zinc-400">
+          <LeaveAlarm state={state} instant={instant} connected={!!saved} />
+
+          <p className="border-t border-zinc-800 pt-3 text-xs text-zinc-400">
             Passes: {passesLeft(state, instant)} of {PASSES_PER_WEEK} left this week. Each lifts every block
             for {PASS_MINUTES} minutes.
           </p>
@@ -296,6 +307,67 @@ const dayTime = (instant: ISODateTime, timeZone: string) =>
     minute: "2-digit",
     timeZone,
   }).format(Date.parse(instant));
+
+/** The Clock alarm when it's time to leave (ADR 0022): independent of blocking apps. */
+function LeaveAlarm(props: { state: AppState; instant: ISODateTime; connected: boolean }) {
+  const { state, instant, connected } = props;
+  const { busy, error, run } = useBusy();
+  const [test, setTest] = useState<string | null>(null);
+  const tz = state.settings.timeZone;
+  const on = !!state.leaveAlarm;
+  const next = on ? nextLeaveRing(state, instant) : undefined;
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3">
+      <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Leave alarm</div>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={on}
+          // Turning it off always works: it also turns off the pushes for ticked events.
+          disabled={!connected && !on}
+          onChange={(e) => dispatch({ type: "setLeaveAlarm", on: e.target.checked })}
+        />
+        Ring when it&apos;s time to leave
+      </label>
+      {on && (
+        <p className="text-xs text-zinc-300">
+          {next ? `Next: ${dayTime(new Date(next.ringAt).toISOString(), tz)}` : "Nothing to ring for yet."}
+        </p>
+      )}
+      <p className="text-xs text-zinc-500">
+        Rings your phone&apos;s alarm {GET_READY_MINUTES} minutes before you have to leave: for appointments
+        with travel time, and for the events you tick under Calendar → Leave alarms.
+      </p>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          className={small}
+          disabled={!connected || busy}
+          onClick={() =>
+            run(async () => {
+              setTest(null);
+              setTest(await sendTestAlarm());
+            })
+          }
+        >
+          Test alarm
+        </button>
+        {!connected && <span className="text-zinc-500">Needs the webhook address saved first.</span>}
+      </div>
+      {test && (
+        <p className="text-xs text-zinc-300" role="status">
+          Sent. Your phone should ring at {clock(Date.parse(test), tz)}.
+        </p>
+      )}
+      {error && (
+        <p className="text-xs text-amber-300" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function UrlForm(props: { busy: boolean; onSave: (url: string) => void; onCancel?: () => void }) {
   const [url, setUrl] = useState("");
