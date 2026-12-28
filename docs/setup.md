@@ -168,11 +168,12 @@ Rings the phone's Clock app 10 minutes before you have to leave. It uses the sam
    - **Integer**: `leaveRingAt`, `leaveHour`, `leaveMinute`, `leaveInMinutes`, `leaveHandled`
    - **String**: `leaveLabel`
 2. New macro **Cadence leave alarm**: trigger **Webhook (URL)** with the identifier `cadence-leave`. Its address doesn't have to be pasted anywhere: Cadence works it out from the saved one.
-3. Add an **If** around the actions with both conditions (**and**):
+3. Add the *action* **If Clause** (under Conditions/Loops, not under Constraints) with both conditions as **Compare Values** (**and**):
    - `leaveRingAt` is **not equal** to `leaveHandled`: Cadence repeats each ring every 15 minutes, and this skips the repeats.
    - `{system_time}` < `leaveRingAt`: without it, a late message would set an alarm for tomorrow.
 4. Inside the If, in this order:
-   - **Set alarm** in the Clock app: one-off, hour `leaveHour`, minute `leaveMinute`, name `leaveLabel`. If only a relative alarm accepts a variable, use `leaveInMinutes` minutes from now.
+   - **Set variable** `leaveInMinutes` to the expression `({v=leaveRingAt} - {system_time}) / 60`. Cadence sends this value too, but it would be out of date if the message arrives late.
+   - **Set alarm** in the Clock app: one-off, **relative**, `leaveInMinutes` in the minutes field, name `{v=leaveLabel}`. The fixed-time option didn't accept variables when this was set up; if yours does, `leaveHour` and `leaveMinute` work as well.
    - **Set variable** `leaveHandled` to `leaveRingAt`.
 5. In the Clock app, set **snooze** to 5 minutes, and check the alarm volume.
 6. After deploying, in Cadence: **Phone blocker** → **Test alarm**, then lock the phone. It should ring about 3 minutes later, until dismissed. The test alarm is named "Leave at …" with a time 10 minutes after the ring.
