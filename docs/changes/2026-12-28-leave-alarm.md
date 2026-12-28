@@ -24,10 +24,11 @@
 - In the browser at 360 and 412 px, on a separate copy with a fake local Supabase and the example seed: ticking, the filter, a lost tick, the switch, the next ring, sync, long titles, the disabled state signed out. Nothing wider than the screen.
 - The tick and test routes on that copy: the tick got past the leave step, and the test route refused an invalid address and a missing sign-in.
 
+- On the phone, by the owner: "Test alarm" set the Clock alarm and it rang. The macro uses a relative alarm, with the minutes recalculated on the phone.
+
 ## Not checked
 
-- A real send to MacroDroid, and everything on the phone.
-- A successful "Test alarm" in the browser: only its error message was seen. The success path is covered by unit tests on the server side.
+- A real ring sent by the 15-minute tick, for an appointment or a ticked event.
 
 ## Limits
 
