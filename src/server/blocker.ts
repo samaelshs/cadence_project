@@ -56,12 +56,16 @@ export interface BlockerStatus {
 
 // ---------------------------------------------------------------- the webhook
 
-/** Call the webhook. Only MacroDroid's host, no redirects, short timeout. */
-export async function sendWebhook(url: string, plan: BlockPlan, sentAt: number): Promise<string | null> {
+/**
+ * Call the saved webhook address with what `request` adds to it. Only
+ * MacroDroid's host, no redirects, short timeout. Returns why it failed, never
+ * with the address, or null if MacroDroid's server accepted it.
+ */
+export async function callWebhook(url: string, request: (webhook: URL) => string): Promise<string | null> {
   const webhook = parseWebhookUrl(url);
   if (!webhook) return "The saved webhook address isn't valid. Paste it again.";
   try {
-    const res = await fetch(webhookRequestUrl(webhook, plan, sentAt), {
+    const res = await fetch(request(webhook), {
       redirect: "manual", // a redirect could lead anywhere
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -75,6 +79,9 @@ export async function sendWebhook(url: string, plan: BlockPlan, sentAt: number):
       : "MacroDroid's server couldn't be reached.";
   }
 }
+
+export const sendWebhook = (url: string, plan: BlockPlan, sentAt: number) =>
+  callWebhook(url, (webhook) => webhookRequestUrl(webhook, plan, sentAt));
 
 /** Send one plan and note how it went. */
 async function deliver(d: BlockerDeps, row: BlockerRow, plan: BlockPlan): Promise<string | null> {

@@ -79,6 +79,9 @@ export async function sendTest() {
   set((await post<{ status: BlockerSettings | null }>("send", { test: true })).status);
 }
 
+/** "Test alarm" (ADR 0022): returns when the phone should ring. */
+export const sendTestAlarm = async () => (await post<{ ringAt: string }>("leave", {})).ringAt;
+
 /** Kept until the server has answered, so trying again can't spend a second pass. */
 let passId: string | undefined;
 

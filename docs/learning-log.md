@@ -424,3 +424,17 @@ One entry per piece of work: what was built, and the concepts you'd need to unde
 5. **Order writes for the failure in between**: the new row is written before the old one is deleted, and the newest wins. If the second step fails, the answer is still right.
 6. **Stale data can overwrite fresh data**: a device that just opened may know less than the server, so it refreshes the card only after its state has changed.
 7. **Simulate the day, not only the rule**: each rule was fine alone; the overload only showed when all of them ran over the same hour.
+
+## 2026-12-28 — A real alarm when it's time to leave
+
+**Built**
+- The phone's Clock app rings 10 minutes before leaving, for appointments with travel and calendar events ticked one by one (`src/data/leave.ts`, `src/server/leave.ts`, [ADR 0022](decisions/0022-leave-alarm.md)); 29 tests.
+
+**Concepts to learn**
+1. **At-least-once delivery with an idempotent receiver**: the server can't know whether the phone got a message, so it repeats it, and the phone ignores a time it has already handled. Repeating is safe only because of that second half.
+2. **Accepted isn't delivered**: a 200 from a relay says the relay has it. Decide what to do about the last stretch before trusting it.
+3. **Copying a rule copies its assumptions**: the 60-day cleanup of calendar marks counts from the event, which works for past events. For events up to 90 days ahead it would have deleted ticks still needed.
+4. **Work that must not delay a response**: start it early, don't wait for it, and tell the platform it's still running (`after()`). A serverless function may otherwise be frozen once it has answered.
+5. **Shared connection, separate records**: the leave alarm uses the blocker's address but never writes its status, because another rule reads that status to decide what to resend.
+6. **Send the least that works**: a request through someone else's server holds times only. A test that searches the address for names keeps it that way.
+7. **Natural keys break when the data changes**: start + title identifies an event until either one changes. If the source has no id, make the loss visible.
